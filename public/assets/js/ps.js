@@ -42,10 +42,9 @@
           { id: 'item-requests', label: 'Item requests', href: 'modules/item-requests.html', also: ['item-request-new', 'item-request', 'item-mdm-review', 'item-review', 'item-finance-review', 'item-approval'] },
           { id: 'item-master', label: 'Item master', href: 'modules/item-master.html', also: ['item-record'] },
           { id: 'item-bulk-upload', label: 'Bulk upload', href: 'modules/item-bulk-upload.html', also: ['item-bulk-results'] },
-          { id: 'item-insights', label: 'Item insights', href: 'modules/item-insights.html' },
-          { id: 'item-settings', label: 'Item master settings', href: 'modules/item-settings.html' } ] },
+          { id: 'item-insights', label: 'Item insights', href: 'modules/item-insights.html' } ] },
         { id: 'mdm', label: 'Master Data Management', icon: 'dns', href: 'modules/mdm.html' },
-        { id: 'admin', label: 'Administration', icon: 'admin_panel_settings', href: 'modules/administration.html' },
+        { id: 'admin', label: 'Administration', icon: 'admin_panel_settings', href: 'modules/administration.html', also: ['item-settings'] },
       ],
     },
     supplier: {
