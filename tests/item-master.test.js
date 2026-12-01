@@ -163,6 +163,10 @@ describe('the Item master screens', () => {
   });
   it('the sidebar has an Item Master group pointing at them', () => {
     const js = read('public/assets/js/ps.js');
-    for (const h of ['item-requests', 'item-master', 'item-bulk-upload', 'item-settings', 'item-insights']) expect(js).toContain(`modules/${h}.html`);
+    for (const h of ['item-requests', 'item-master', 'item-bulk-upload', 'item-insights']) expect(js).toContain(`modules/${h}.html`);
+  });
+  it('item master settings open only from Administration (1 Dec)', () => {
+    expect(read('public/assets/js/ps.js')).not.toContain('modules/item-settings.html');
+    expect(read('modules/administration.html')).toContain('item-settings.html');
   });
 });
