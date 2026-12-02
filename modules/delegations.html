@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delegations</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400,0..1,0&display=swap">
+<link rel="stylesheet" href="/src/styles/tokens.css">
+<link rel="stylesheet" href="/src/styles/ps.css">
+</head>
+<!-- User Management · Delegations (PS-128): list with Scheduled / Active / Expired / Cancelled. Workbench archetype. -->
+<body data-shell="buyer" data-root=".." data-group="users" data-module="delegations" data-crumbs="User Management|Delegations">
+<main id="main"><p class="t-body-md ink-3" aria-busy="true">Loading…</p></main>
+<script src="/assets/js/ps.js"></script>
+<script src="/assets/js/item-ui.js"></script>
+<script src="/assets/js/um.js"></script>
+<script>
+{
+  const { db, esc, name, user, d, DST } = UM;
+  const soon = x => x.status === 'active' && x.end <= '2026-12-09';
+  const rows = db.deleg.map(x => ({ ...x, who: name(x.from), tags: [x.status, soon(x) ? 'soon' : '', x.by !== x.from ? 'admin' : ''].filter(Boolean).join(' ') }));
+  window.PAGE = {
+    title: 'User Management',
+    meta: () => 'Who is approving on behalf of whom, and until when. Delegations start and end on their own; delegates act only within the approval types given.',
+    switch: UM.subnav('delegations'),
+    statuses: DST,
+    kpis: [
+      { label: 'Active now', match: 'active', icon: 'swap_horiz', tone: 'success', meta: () => 'Tasks routed to delegates' },
+      { label: 'Scheduled', match: 'scheduled', icon: 'event', tone: 'info', meta: () => 'Start on their own' },
+      { label: 'Ending in 7 days', match: 'soon', icon: 'timer', tone: 'warning', meta: () => 'People are notified' },
+      { label: 'Set up by an admin', match: 'admin', icon: 'admin_panel_settings', tone: 'brand', meta: () => 'On behalf of someone' },
+    ],
+    tableTitle: 'Delegations', search: 'Person, delegate, type or reason…',
+    create: [{ label: 'New Delegation', icon: 'add', href: 'delegation.html' }],
+    views: [{ label: 'All', match: '' }, { label: 'Active', match: 'active' }, { label: 'Scheduled', match: 'scheduled' }, { label: 'Expired', match: 'expired' }, { label: 'Cancelled', match: 'cancelled' }],
+    columns: [
+      { key: 'who', label: 'Delegated By', sticky: true, sort: true, render: r => `<a class="cell-id" href="delegation.html?id=${esc(r.id)}">${esc(r.who)}</a><br><small class="t-body-sm ink-3">${esc(r.id)}${r.by !== r.from ? ' · set up by ' + esc(name(r.by)) : ''}</small>` },
+      { key: 'to', label: 'Delegate Name', sort: true, sortVal: r => name(r.to), render: r => `<a href="user.html?id=${esc(r.to)}">${esc(name(r.to))}</a>` },
+      { key: 'types', label: 'Delegation Type', wrap: true, render: r => esc(r.types.join(', ')) },
+      { key: 'start', label: 'Start Date', sort: true, render: r => esc(d(r.start)) },
+      { key: 'end', label: 'End Date', sort: true, render: r => esc(d(r.end)) + (soon(r) ? '<br>' + H.age('Ends soon', 'soon') : '') },
+      { opt: true, key: 'reason', label: 'Reason' },
+      { key: 'status', label: 'Status', render: r => H.status(r) },
+    ],
+    rows,
+    rowAction: r => ['active', 'scheduled'].includes(r.status) ? `<a class="ps-iconbtn ps-iconbtn--sm" href="delegation.html?id=${esc(r.id)}&edit=1" aria-label="Edit ${esc(r.id)}"><span class="ms" aria-hidden="true">edit</span></a>` : `<a class="ps-iconbtn ps-iconbtn--sm" href="delegation.html?id=${esc(r.id)}" aria-label="Open ${esc(r.id)}"><span class="ms" aria-hidden="true">visibility</span></a>`,
+    rowMenu: r => [
+      { label: 'View Details', icon: 'visibility', href: `delegation.html?id=${r.id}` },
+      ['active', 'scheduled'].includes(r.status) ? { label: 'Edit', icon: 'edit', href: `delegation.html?id=${r.id}&edit=1` } : null,
+      ['active', 'scheduled'].includes(r.status) ? '-' : null,
+      ['active', 'scheduled'].includes(r.status) ? { label: r.status === 'active' ? 'End Now' : 'Cancel', icon: 'cancel', href: `delegation.html?id=${r.id}&do=cancel`, danger: true } : { label: 'Delegate Again', icon: 'replay', href: `delegation.html?from=${r.from}&to=${r.to}` },
+    ],
+    note: 'Sample data. Delegations can never be passed on by the delegate, and never include administrative permissions.',
+  };
+}
+</script>
+<script src="/assets/js/workbench.js"></script>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

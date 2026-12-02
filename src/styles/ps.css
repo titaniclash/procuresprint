@@ -35,6 +35,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .t-label-md { font: var(--ps-label-md); }
 .ink-2 { color: var(--ps-ink-2); }
 .ink-3 { color: var(--ps-ink-3); }
+.ink-danger { color: var(--ps-danger-fg); }
 .nowrap { white-space: nowrap; }
 
 /* ==========================================================================
@@ -866,3 +867,21 @@ button.ps-kpi[aria-pressed="true"] { border-color: var(--ps-brand); background: 
 .im-askme .ps-drawer__foot, .im-askme .ps-drawer__head { background: var(--ps-ink); }
 .im-askme .ps-chat__cite a { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; }
 .im-journey .ps-step { min-width: 0; } .im-journey .ps-step__text { min-width: 0; } .im-journey .ps-step__sub { overflow: hidden; text-overflow: ellipsis; max-width: 130px; }
+
+/* User Management (PS-36) */
+.um-subnav { flex-wrap: wrap; max-width: 100%; }
+.um-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.um-head .ps-avatar--lg { width: 56px; height: 56px; font-size: 20px; }
+.um-roles { display: flex; flex-wrap: wrap; gap: 6px; }
+.um-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 8px 16px; }
+.um-checks .ps-check { align-items: flex-start; }
+.um-checks small { display: block; color: var(--ps-ink-3); font: var(--ps-body-sm); }
+.um-perm td, .um-perm th { text-align: center; }
+.um-perm td:first-child, .um-perm th:first-child { text-align: left; }
+.um-split { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.um-rolelist { display: flex; flex-direction: column; gap: 4px; }
+.um-rolelist button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 12px; border: 1px solid transparent; border-radius: var(--ps-r-xs); background: none; font: var(--ps-label-lg); color: var(--ps-ink); cursor: pointer; }
+.um-rolelist button small { font: var(--ps-body-sm); color: var(--ps-ink-3); }
+.um-rolelist button:hover { background: var(--ps-surface-3); }
+.um-rolelist button[aria-current="true"] { background: var(--ps-brand-tint); border-color: var(--ps-brand); }
+@media (max-width: 904px) { .um-split { grid-template-columns: minmax(0, 1fr); } }

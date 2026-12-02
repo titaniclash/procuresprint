@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>User profile</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400,0..1,0&display=swap">
+<link rel="stylesheet" href="/src/styles/tokens.css">
+<link rel="stylesheet" href="/src/styles/ps.css">
+</head>
+<!-- User Management · User Profile (PS-180): view and edit, activate / suspend / reactivate with a confirm step, change history.
+     Also: access (PS-212 roles and groups), Out of Office section (PS-128 story 6), delegations, sessions. ?id= ?edit=1 ?new=1 ?tab= ?do=suspend|activate|reactivate -->
+<body data-shell="buyer" data-root=".." data-group="users" data-module="user" data-crumbs="User Management|Users|Profile">
+<main id="main"><p class="t-body-md ink-3" aria-busy="true">Loading…</p></main>
+<script src="/assets/js/ps.js"></script>
+<script src="/assets/js/item-ui.js"></script>
+<script src="/assets/js/um.js"></script>
+<script>
+{
+  const { db, esc, d, dt, name, user, chip, status, ST, DST, sec, tbl, sel, sw, persist, log } = UM;
+  const main = document.getElementById('main');
+  const qs = IMUI.qs, F = IMUI.field;
+  const isNew = qs.get('new') === '1';
+  let u = isNew ? { id: 'USR-' + (1001 + db.users.length), first: '', last: '', name: 'New user', email: '', empId: '', desig: '', dept: '', mgr: '', phone: '+91 ', status: 'inactive', lastLogin: '', roles: [], groups: [], created: UM.TODAY, mfa: true, company: 'Mindsprint Digital · IN01' } : user(qs.get('id') || 'USR-1001');
+  if (!u) { main.innerHTML = `<div class="ps-state"><div class="ps-state__art ps-state__art--danger"><span class="ms" aria-hidden="true">person_off</span></div><div class="ps-state__title">User not found</div><p class="ps-state__text">This user may have been removed. Go back to the directory.</p><div class="ps-state__actions"><a class="ps-btn ps-btn--primary" href="users.html">User Directory</a></div></div>`; throw new Error('no user'); }
+  let edit = isNew || qs.get('edit') === '1';
+  let accessEdit = false, oooEdit = false;
+  const TABS = [['profile', 'Profile'], ['access', 'Roles & Groups'], ['ooo', 'Out of Office'], ['deleg', 'Delegations'], ['sess', 'Sessions'], ['hist', 'Change History']];
+  let tab = TABS.some(t => t[0] === qs.get('tab')) ? qs.get('tab') : 'profile';
+  const active = db.users.filter(x => x.status === 'active' && x.id !== u.id);
+
+  /* ---------- profile ---------- */
+  const PROFILE = () => [['User ID', esc(u.id)], ['Email ID', esc(u.email)], ['Employee ID', esc(u.empId || '—')], ['Designation', esc(u.desig || '—')], ['Department', esc(u.dept || '—')], ['Reporting Manager', u.mgr ? `<a href="user.html?id=${esc(u.mgr)}">${esc(name(u.mgr))}</a>` : '—'], ['Phone Number', esc(u.phone || '—')], ['Company', esc(u.company)], ['Account Status', status(ST, u.status)], ['Last Login', u.lastLogin ? `${esc(dt(u.lastLogin))} <small class="ink-3">IST</small>` : 'Never signed in'], ['Created', esc(d(u.created))], ['Sign-in', u.mfa ? 'SSO · MFA enrolled' : 'SSO · MFA not enrolled']];
+  const profileView = () => sec('p-t', 'Profile', '', `<dl class="ps-dl">${PROFILE().map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`, `<button type="button" class="ps-btn ps-btn--secondary" id="edit"><span class="ms" aria-hidden="true">edit</span>Edit Profile</button>`);
+  const profileForm = () => `<div class="ps-errsum ps-alert ps-alert--danger" id="errs" tabindex="-1" hidden></div>`
+    + sec('p-t', isNew ? 'User Details' : 'Edit Profile', isNew ? 'The account is created in Keycloak as Inactive. Activate it when the user should be able to sign in.' : 'Profile changes do not change roles, groups or account status.', `<div class="ps-formgrid">
+      ${isNew ? F('f-first', 'First Name', `<input class="ps-input" id="f-first" value="${esc(u.first)}" autocomplete="off">`) + F('f-last', 'Last Name', `<input class="ps-input" id="f-last" value="${esc(u.last)}" autocomplete="off">`) : ''}
+      ${F('f-id', 'User ID', `<input class="ps-input" id="f-id" value="${esc(u.id)}" readonly aria-readonly="true">`, { help: 'System-controlled. Cannot be changed.' })}
+      ${F('f-email', 'Email ID', `<input class="ps-input" id="f-email" type="email" value="${esc(u.email)}">`, { help: 'Must be unique. Used to sign in.' })}
+      ${F('f-emp', 'Employee ID', `<input class="ps-input" id="f-emp" value="${esc(u.empId)}">`, { help: 'Unique where applicable.' })}
+      ${F('f-desig', 'Designation', sel('f-desig', [['', 'Select designation'], ...UM.DESIG], u.desig), { help: 'From the designation master.' })}
+      ${F('f-dept', 'Department', sel('f-dept', [['', 'Select department'], ...UM.DEPTS], u.dept))}
+      ${F('f-mgr', 'Reporting Manager', sel('f-mgr', [['', 'Select manager'], ...db.users.filter(x => x.id !== u.id).map(x => [x.id, `${x.name}${x.status !== 'active' ? ' · ' + ST[x.status][1] : ''}`])], u.mgr), { help: 'Must be an active user.' })}
+      ${F('f-phone', 'Phone Number', `<input class="ps-input" id="f-phone" type="tel" value="${esc(u.phone)}">`, { help: 'Country code and number, for example +91 98450 12345.' })}
+      ${F('f-co', 'Company', sel('f-co', ['Mindsprint Digital · IN01', 'Corporate Services · IN02'], u.company))}
+      ${isNew ? sw('f-inv', 'Send Invitation Email', true, 'Sent when the account is activated.') : `<div class="ps-field"><span class="ps-field__label">Account Status</span>${status(ST, u.status)}<span class="ps-field__help">Change it with ${UM.LIFE[u.status].act} in the page header.</span></div>`}
+    </div>`)
+    + (isNew ? sec('a-t', 'Roles & Groups', 'Optional. You can also assign access later.', accessChecks()) : '');
+  const validate = () => {
+    const errs = []; const v = id => (document.getElementById(id)?.value || '').trim(); const add = (id, msg) => { errs.push({ id, msg }); IMUI.setErr(id, msg); };
+    ['f-first', 'f-last', 'f-email', 'f-emp', 'f-desig', 'f-mgr', 'f-phone'].forEach(id => IMUI.setErr(id, ''));
+    if (isNew && !v('f-first')) add('f-first', 'Enter the first name.');
+    if (isNew && !v('f-last')) add('f-last', 'Enter the last name.');
+    if (!v('f-email')) add('f-email', 'Enter the email ID.'); else if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(v('f-email'))) add('f-email', 'Enter a valid email, for example name@mindsprint.com.'); else if (db.users.some(x => x.id !== u.id && x.email.toLowerCase() === v('f-email').toLowerCase())) add('f-email', `This email already belongs to ${db.users.find(x => x.email.toLowerCase() === v('f-email').toLowerCase()).name}.`);
+    if (v('f-emp') && db.users.some(x => x.id !== u.id && x.empId === v('f-emp'))) add('f-emp', `Employee ID ${v('f-emp')} already belongs to ${db.users.find(x => x.empId === v('f-emp')).name}.`);
+    if (!v('f-desig')) add('f-desig', 'Choose a designation.');
+    const m = user(v('f-mgr')); if (v('f-mgr') && m.status !== 'active') add('f-mgr', `${m.name} is ${ST[m.status][1].toLowerCase()}. Choose an active user.`);
+    if (!/^\+\d{1,3}[\s\d]{8,14}$/.test(v('f-phone'))) add('f-phone', 'Enter a country code and number, for example +91 98450 12345.');
+    return errs;
+  };
+
+  /* ---------- access (roles and groups) ---------- */
+  const accessChecks = () => `<h3 class="t-title-sm">Roles</h3><div class="um-checks" style="margin:8px 0 16px">${db.roles.map(r => `<label class="ps-check"><input type="checkbox" name="role" value="${esc(r.name)}"${u.roles.includes(r.name) ? ' checked' : ''}><span>${esc(r.name)}${r.priv ? ' ' + chip('warning', 'Privileged') : ''}<small>${esc(r.desc)}</small></span></label>`).join('')}</div>
+    <h3 class="t-title-sm">Groups</h3><div class="um-checks" style="margin-top:8px">${db.groups.map(g => `<label class="ps-check"><input type="checkbox" name="grp" value="${g.id}"${u.groups.includes(g.id) ? ' checked' : ''}${g.status !== 'active' && !u.groups.includes(g.id) ? ' disabled' : ''}><span>${esc(g.name)}${g.status !== 'active' ? ' ' + chip('', 'Inactive') : ''}<small>${g.status !== 'active' ? 'Inactive groups cannot take new members.' : 'Adds ' + esc(g.roles.join(', '))}</small></span></label>`).join('')}</div>`;
+  const accessView = () => {
+    const viaGroups = [...new Set(u.groups.flatMap(g => UM.group(g)?.roles || []))].filter(r => !u.roles.includes(r));
+    return sec('a-t', 'Roles & Groups', 'Access is the sum of roles given directly and roles that come from groups.', `<h3 class="t-title-sm" style="margin-bottom:8px">Roles</h3>${tbl('Roles', ['Role', 'Assigned', 'What It Allows'], [...u.roles.map(r => [`<a href="roles.html?role=${encodeURIComponent(r)}">${esc(r)}</a>`, 'Directly', esc(db.roles.find(x => x.name === r)?.desc || '')]), ...viaGroups.map(r => [`<a href="roles.html?role=${encodeURIComponent(r)}">${esc(r)}</a>`, 'Through a group', esc(db.roles.find(x => x.name === r)?.desc || '')])])}
+      <h3 class="t-title-sm" style="margin:16px 0 8px">Groups</h3>${u.groups.length ? tbl('Groups', ['Group', 'Department', 'Roles From Group', 'Status'], u.groups.map(UM.group).filter(Boolean).map(g => [`<a href="group.html?id=${g.id}">${esc(g.name)}</a>`, esc(g.dept), esc(g.roles.join(', ')), status(UM.GST, g.status)])) : '<p class="t-body-md ink-3">Not in any group.</p>'}`, `<button type="button" class="ps-btn ps-btn--secondary" id="acc-edit"><span class="ms" aria-hidden="true">edit</span>Edit Roles & Groups</button>`);
+  };
+  const accessForm = () => sec('a-t', 'Edit Roles & Groups', 'Privileged roles can be given only by a System Administrator. Changes sync to Keycloak and are audited.', accessChecks());
+
+  /* ---------- out of office (PS-128 story 6) ---------- */
+  const oooList = () => db.ooo.filter(o => o.user === u.id);
+  const ROUTE = { Delegate: 'To a delegate', Manager: 'To my reporting manager', Hold: 'Wait in my queue' };
+  const oooView = () => {
+    const cur = oooList().filter(o => ['active', 'scheduled'].includes(o.status));
+    const card = o => `<div class="ps-alert${o.status === 'active' ? ' ps-alert--warning' : ''}" role="note"><span class="ms" aria-hidden="true">${o.status === 'active' ? 'flight_takeoff' : 'event'}</span><div style="flex:1"><div class="ps-alert__title">${o.status === 'active' ? 'Out of office now' : 'Scheduled'} · ${esc(d(o.start))} – ${esc(d(o.end))}</div><div class="ps-alert__text">${esc(o.msg)}<br>Alternate contact: ${esc(name(o.alt))} · Approvals: ${esc(ROUTE[o.route])}${o.deleg ? ` (<a href="delegation.html?id=${o.deleg}">${o.deleg}</a>)` : ''}</div></div><div class="ps-alert__actions"><button type="button" class="ps-btn ps-btn--text ps-btn--sm" data-ooo-edit="${o.id}">Edit</button><button type="button" class="ps-btn ps-btn--text ps-btn--sm" data-ooo-cancel="${o.id}">${o.status === 'active' ? 'End Now' : 'Cancel'}</button></div></div>`;
+    return sec('o-t', 'Out of Office', 'Turns on and off by itself on the dates you set. While you are away, approvals follow the rule below. It never gives anyone extra access.',
+      (cur.length ? `<div class="ps-stack" style="gap:8px">${cur.map(card).join('')}</div>` : `<div class="ps-state" style="padding:24px"><div class="ps-state__art"><span class="ms" aria-hidden="true">event_available</span></div><div class="ps-state__title">Available</div><p class="ps-state__text">No out of office is scheduled.</p></div>`),
+      `<button type="button" class="ps-btn ps-btn--secondary" id="ooo-new"><span class="ms" aria-hidden="true">add</span>Schedule Out of Office</button>`)
+      + sec('oh-t', 'Out of Office History', '', tbl('Out of office history', ['Period', 'Message', 'Alternate Contact', 'Approvals', 'Status'], oooList().map(o => [`${esc(d(o.start))} – ${esc(d(o.end))}`, esc(o.msg), esc(name(o.alt)), esc(ROUTE[o.route]), status(DST, o.status)])));
+  };
+  let oooCur = null;
+  const oooForm = () => { const o = oooCur || { start: '2026-12-15', end: '2026-12-19', msg: '', alt: u.mgr || '', route: 'Delegate', types: ['All eligible approvals'] };
+    return `<div class="ps-errsum ps-alert ps-alert--danger" id="errs" tabindex="-1" hidden></div>` + sec('o-t', oooCur ? 'Edit Out of Office' : 'Schedule Out of Office', 'Starts at 00:00 on the start date and ends at 23:59 on the end date, in your time zone.', `<div class="ps-formgrid">
+      ${sw('o-on', 'Enable Out of Office', true)}
+      ${F('o-start', 'Start Date', `<input class="ps-input" type="date" id="o-start" value="${o.start}" min="${UM.TODAY}">`)}
+      ${F('o-end', 'End Date', `<input class="ps-input" type="date" id="o-end" value="${o.end}" min="${UM.TODAY}">`)}
+      ${F('o-alt', 'Alternate Contact', sel('o-alt', [['', 'Select a person'], ...active.map(x => [x.id, `${x.name} · ${x.desig}`])], o.alt), { help: 'Shown to people who try to reach you.' })}
+      ${F('o-msg', 'Out of Office Message', `<textarea class="ps-textarea" id="o-msg" style="min-height:72px">${esc(o.msg)}</textarea>`, { opt: true, span: true })}
+    </div>`) + sec('od-t', 'Delegation Configuration', 'Where approval tasks go while you are away.', `<div class="ps-stack" style="gap:8px" role="radiogroup" aria-labelledby="od-t">
+      ${Object.entries({ Delegate: 'Send to a delegate. Creates a delegation for the same dates; the delegate acts only within the approval types below.', Manager: 'Send to my reporting manager' + (u.mgr ? ` (${name(u.mgr)})` : '') + '.', Hold: 'Keep tasks in my queue. Reminders and escalation still apply.' }).map(([k, t]) => `<label class="ps-radio"><input type="radio" name="o-route" value="${k}"${o.route === k ? ' checked' : ''}><span><strong>${ROUTE[k]}</strong><br><small class="ink-3">${esc(t)}</small></span></label>`).join('')}
+      <div class="ps-formgrid" id="o-dg" style="margin-top:8px"${o.route === 'Delegate' ? '' : ' hidden'}>${F('o-del', 'Delegate', sel('o-del', [['', 'Select a delegate'], ...active.map(x => [x.id, `${x.name} · ${x.desig}`])], o.alt))}${F('o-types', 'Approval Types', sel('o-types', ['All eligible approvals', ...UM.TYPES], o.types?.[0] || 'All eligible approvals'), { help: 'Administrative and privileged permissions are never delegated.' })}</div>
+    </div>`);
+  };
+
+  /* ---------- delegations, sessions, history ---------- */
+  const delegView = () => { const mine = db.deleg.filter(x => x.from === u.id || x.to === u.id);
+    return sec('d-t', 'Delegations', 'Delegations given by and to this user.', mine.length ? tbl('Delegations', ['ID', 'Direction', 'Person', 'Delegation Type', 'Period', 'Status'], mine.map(x => [`<a href="delegation.html?id=${x.id}">${x.id}</a>`, x.from === u.id ? 'Given to' : 'Received from', esc(name(x.from === u.id ? x.to : x.from)), esc(x.types.join(', ')), `${esc(d(x.start))} – ${esc(d(x.end))}`, status(DST, x.status)])) : '<p class="t-body-md ink-3">No delegations.</p>', `<a class="ps-btn ps-btn--secondary" href="delegation.html?from=${u.id}"><span class="ms" aria-hidden="true">add</span>New Delegation</a>`); };
+  const sessView = () => { const s = db.sess.filter(x => x.user === u.id);
+    return sec('s-t', 'Active Sessions', 'Signed-in devices. Ending a session signs the user out of that device.', s.length ? tbl('Sessions', ['Device', 'IP · Location', 'Signed In', 'Last Activity', 'Method', ''], s.map(x => [esc(x.device), `${esc(x.ip)}<br><small class="ink-3">${esc(x.loc)}</small>${x.flag ? ' ' + chip('warning', x.flag) : ''}`, esc(dt(x.start)), esc(UM.ago(x.last)), esc(x.method), `<button type="button" class="ps-btn ps-btn--text ps-btn--sm" data-revoke="${x.id}">End Session</button>`])) : '<p class="t-body-md ink-3">No active sessions.</p>', s.length > 1 ? '<button type="button" class="ps-btn ps-btn--secondary" id="revoke-all"><span class="ms" aria-hidden="true">logout</span>End All Sessions</button>' : ''); };
+  const histView = () => { const h = db.audit.filter(a => a.target === u.id || (a.type === 'Delegation' && db.deleg.some(x => x.id === a.target && (x.from === u.id || x.to === u.id))));
+    return sec('h-t', 'Change History', 'Profile, status, access, out of office and delegation changes. Read only.', h.length ? tbl('Change history', ['When', 'Changed By', 'Action', 'Field', 'Before', 'After', 'Reason'], h.map(a => [esc(dt(a.at)), esc(a.actor.startsWith('USR') ? name(a.actor) : a.actor), esc(a.action), esc(a.field), esc(a.before), esc(a.after), esc(a.reason || '—')])) : '<p class="t-body-md ink-3">No changes recorded yet.</p>', `<a class="ps-btn ps-btn--secondary" href="user-audit.html?q=${encodeURIComponent(u.name)}"><span class="ms" aria-hidden="true">history</span>Open in Audit Log</a>`); };
+
+  /* ---------- page ---------- */
+  const formMode = () => (tab === 'profile' && edit) || (tab === 'access' && accessEdit) || (tab === 'ooo' && oooEdit);
+  const BODY = { profile: () => edit ? profileForm() : profileView(), access: () => accessEdit ? accessForm() : accessView(), ooo: () => oooEdit ? oooForm() : oooView(), deleg: delegView, sess: sessView, hist: histView };
+  const render = () => {
+    const L = UM.LIFE[u.status]; const o = UM.oooNow(u.id); const lastSusp = db.audit.find(a => a.target === u.id && a.after === 'Suspended');
+    const head = isNew ? UM.pagehead('Add User', 'Create a Procuresprint account. It is provisioned in Keycloak.', ['users.html', 'User Directory'])
+      : `<div class="ps-pagehead"><div class="ps-pagehead__text"><a class="ps-back" href="users.html"><span class="ms" aria-hidden="true">arrow_back</span>User Directory</a><div class="um-head">${UM.avatar(u, true)}<div><h1 class="t-headline">${esc(u.name)}</h1><p class="ps-pagehead__meta">${esc(u.desig)} · ${esc(u.dept)} · ${esc(u.id)} &nbsp;${status(ST, u.status)}${o ? ' ' + chip('warning', 'Out of office', 'flight_takeoff') : ''}</p></div></div></div>
+        <div class="ps-pagehead__actions" role="group" aria-label="Account actions"><button type="button" class="ps-btn ps-btn--text" id="reset-pw"${u.status !== 'active' ? ' disabled' : ''}><span class="ms" aria-hidden="true">lock_reset</span>Reset Password</button><button type="button" class="ps-btn ps-btn--${L.danger ? 'danger-outline' : 'primary'}" id="life"><span class="ms" aria-hidden="true">${L.icon}</span>${L.act}</button></div></div>`;
+    const banner = isNew ? '' : u.status === 'suspended' ? `<div class="ps-alert ps-alert--danger" role="status"><span class="ms" aria-hidden="true">block</span><div><div class="ps-alert__title">Suspended${lastSusp ? ` on ${esc(dt(lastSusp.at))} by ${esc(lastSusp.actor.startsWith('USR') ? name(lastSusp.actor) : lastSusp.actor)}` : ''}</div><div class="ps-alert__text">${esc((lastSusp?.reason || 'No reason recorded').replace(/\.?$/, '.'))} This user cannot sign in. Roles and groups are kept for when they are reactivated.</div></div></div>`
+      : u.status === 'inactive' ? `<div class="ps-alert" role="status"><span class="ms" aria-hidden="true">info</span><div><div class="ps-alert__title">Not activated</div><div class="ps-alert__text">This account exists but cannot sign in yet. Activate it to send the invitation.</div></div></div>`
+      : o ? `<div class="ps-alert ps-alert--warning" role="status"><span class="ms" aria-hidden="true">flight_takeoff</span><div><div class="ps-alert__title">Out of office until ${esc(d(o.end))}</div><div class="ps-alert__text">Approvals go to ${esc(name(o.alt))}.</div></div></div>` : '';
+    const tabs = isNew ? '' : `<div class="ps-tabs" role="tablist" aria-label="User profile">${TABS.map(([id, l]) => `<button class="ps-tab" role="tab" id="t-${id}" aria-selected="${id === tab}"${id === tab ? '' : ' tabindex="-1"'} data-tab="${id}">${l}</button>`).join('')}</div>`;
+    const bar = formMode() ? `<div class="ps-actionbar"><div class="ps-actionbar__sum"><div><span>User</span><b>${esc(isNew ? 'New user' : u.name)}</b></div><div><span>Syncs to</span><b>Keycloak · procuresprint-prod</b></div></div><div class="ps-actionbar__btns"><button type="button" class="ps-btn ps-btn--text" id="cancel">Cancel</button><button type="button" class="ps-btn ps-btn--primary" id="save"><span class="ms" aria-hidden="true">check</span>${isNew ? 'Create User' : tab === 'ooo' ? 'Save Out of Office' : 'Save Changes'}</button></div></div>` : '';
+    main.innerHTML = `${head}${banner}${tabs}<div class="ps-stack" style="gap:16px" role="${isNew ? 'region' : 'tabpanel'}" aria-labelledby="t-${tab}">${BODY[tab]()}</div>${bar}`;
+  };
+
+  /* ---------- behaviour ---------- */
+  const errsum = errs => { if (errs.length) IMUI.errsum(document.getElementById('errs'), errs); return !errs.length; };
+  const save = () => {
+    const v = id => (document.getElementById(id)?.value || '').trim();
+    if (tab === 'profile') {
+      if (!errsum(validate())) return;
+      const before = { email: u.email, empId: u.empId, desig: u.desig, dept: u.dept, mgr: u.mgr, phone: u.phone, company: u.company };
+      Object.assign(u, { email: v('f-email'), empId: v('f-emp'), desig: v('f-desig'), dept: v('f-dept'), mgr: v('f-mgr'), phone: v('f-phone'), company: v('f-co') });
+      if (isNew) { Object.assign(u, { first: v('f-first'), last: v('f-last'), name: `${v('f-first')} ${v('f-last')}`, roles: [...main.querySelectorAll('[name=role]:checked')].map(i => i.value), groups: [...main.querySelectorAll('[name=grp]:checked')].map(i => i.value) }); db.users.push(u); persist('users'); log('User created', 'User', u.id, 'Account', '—', 'Created · Inactive'); location.href = `user.html?id=${u.id}&created=1`; return; }
+      const LBL = { email: 'Email ID', empId: 'Employee ID', desig: 'Designation', dept: 'Department', mgr: 'Reporting manager', phone: 'Phone number', company: 'Company' };
+      const changed = Object.keys(before).filter(k => before[k] !== u[k]);
+      changed.forEach(k => log('Profile updated', 'User', u.id, LBL[k], k === 'mgr' ? name(before[k]) : before[k] || '—', k === 'mgr' ? name(u[k]) : u[k] || '—'));
+      persist('users'); edit = false; render(); PS.toast(changed.length ? `Profile saved. ${changed.length} ${changed.length === 1 ? 'change' : 'changes'} recorded in the history.` : 'No changes to save.');
+    } else if (tab === 'access') {
+      const roles = [...main.querySelectorAll('[name=role]:checked')].map(i => i.value), groups = [...main.querySelectorAll('[name=grp]:checked')].map(i => i.value);
+      if (roles.join() !== u.roles.join()) log('Roles changed', 'User', u.id, 'Roles', u.roles.join(', ') || '—', roles.join(', ') || '—');
+      if (groups.join() !== u.groups.join()) log('Group membership changed', 'User', u.id, 'Groups', u.groups.map(g => UM.group(g)?.name).join(', ') || '—', groups.map(g => UM.group(g)?.name).join(', ') || '—');
+      Object.assign(u, { roles, groups }); persist('users'); accessEdit = false; render(); PS.toast('Roles and groups saved and synced to Keycloak.');
+    } else if (tab === 'ooo') {
+      const errs = []; ['o-start', 'o-end', 'o-alt', 'o-del'].forEach(id => IMUI.setErr(id, ''));
+      const route = main.querySelector('[name=o-route]:checked').value;
+      if (!v('o-start')) { errs.push({ id: 'o-start', msg: 'Choose a start date.' }); IMUI.setErr('o-start', 'Choose a start date.'); }
+      if (!v('o-end') || v('o-end') < v('o-start')) { errs.push({ id: 'o-end', msg: 'The end date must be on or after the start date.' }); IMUI.setErr('o-end', 'The end date must be on or after the start date.'); }
+      if (!v('o-alt')) { errs.push({ id: 'o-alt', msg: 'Choose an alternate contact.' }); IMUI.setErr('o-alt', 'Choose an alternate contact.'); }
+      if (route === 'Delegate' && !v('o-del')) { errs.push({ id: 'o-del', msg: 'Choose a delegate.' }); IMUI.setErr('o-del', 'Choose a delegate.'); }
+      if (!errsum(errs)) return;
+      const st = v('o-start') <= UM.TODAY ? 'active' : 'scheduled';
+      let dg = '';
+      if (route === 'Delegate') { dg = 'DLG-' + String(46 + db.deleg.length).padStart(4, '0'); db.deleg.unshift({ id: dg, from: u.id, to: v('o-del'), types: [v('o-types')], start: v('o-start'), end: v('o-end'), reason: 'Out of office', status: st, by: u.id, created: UM.TODAY }); persist('deleg'); }
+      const rec = { id: oooCur?.id || 'OOO-' + (40 + db.ooo.length), user: u.id, start: v('o-start'), end: v('o-end'), msg: v('o-msg') || 'Out of office.', alt: v('o-alt'), route, deleg: dg, status: st };
+      if (oooCur) Object.assign(oooCur, rec); else db.ooo.unshift(rec);
+      persist('ooo'); log(oooCur ? 'Out of office changed' : 'Out of office scheduled', 'User', u.id, 'Out of office', oooCur ? 'Changed' : 'Off', `${d(rec.start)} – ${d(rec.end)}`);
+      oooEdit = false; oooCur = null; render(); PS.toast(`Out of office ${st === 'active' ? 'is on' : 'scheduled'}. ${route === 'Delegate' ? `Delegation ${dg} created and ${name(v('o-del'))} notified.` : ''}`);
+    }
+  };
+  main.addEventListener('click', async e => {
+    const t = e.target.closest('button, a'); if (!t) return;
+    if (t.dataset.tab) { if (t.dataset.tab === tab) return; if (formMode() && !(await IMUI.confirm({ title: 'Discard changes?', text: 'You have unsaved changes on this tab.', confirm: 'Discard', keep: 'Keep Editing' })).ok) return; tab = t.dataset.tab; edit = accessEdit = oooEdit = false; render(); main.querySelector(`#t-${tab}`).focus(); history.replaceState(null, '', `?id=${u.id}&tab=${tab}`); return; }
+    if (t.id === 'edit') { edit = true; render(); return; }
+    if (t.id === 'acc-edit') { accessEdit = true; render(); return; }
+    if (t.id === 'ooo-new') { oooCur = null; oooEdit = true; render(); return; }
+    if (t.dataset.oooEdit) { oooCur = db.ooo.find(o => o.id === t.dataset.oooEdit); oooEdit = true; render(); return; }
+    if (t.dataset.oooCancel) { const o = db.ooo.find(x => x.id === t.dataset.oooCancel); const r = await IMUI.confirm({ title: o.status === 'active' ? 'End out of office now?' : 'Cancel scheduled out of office?', text: `Approvals go back to ${u.name} straight away.${o.deleg ? ` Delegation ${o.deleg} is cancelled too.` : ''}`, confirm: o.status === 'active' ? 'End Now' : 'Cancel Out of Office', keep: 'Keep' }); if (!r.ok) return;
+      const was = o.status; o.status = was === 'active' ? 'completed' : 'cancelled'; if (was === 'active') o.end = UM.TODAY; const dg = db.deleg.find(x => x.id === o.deleg); if (dg) { dg.status = 'cancelled'; persist('deleg'); } persist('ooo'); log(was === 'active' ? 'Out of office ended' : 'Out of office cancelled', 'User', u.id, 'Out of office', DST[was][1], DST[o.status][1]); render(); PS.toast('Out of office updated.'); return; }
+    if (t.id === 'cancel') { if (isNew) { location.href = 'users.html'; return; } edit = accessEdit = oooEdit = false; render(); return; }
+    if (t.id === 'save') { save(); return; }
+    if (t.id === 'life') { UM.lifecycle(u, render); return; }
+    if (t.id === 'reset-pw') { const r = await IMUI.confirm({ title: `Reset ${u.name}'s password?`, text: `Keycloak emails a one-time reset link to ${u.email}. The current password stops working when the link is used. You never see the password.`, confirm: 'Send Reset Link', keep: 'Cancel' }); if (r.ok) { log('Password reset sent', 'User', u.id, 'Credentials', '—', 'Reset link sent'); PS.toast(`Reset link sent to ${u.email}.`); } return; }
+    if (t.dataset.revoke || t.id === 'revoke-all') { const all = t.id === 'revoke-all'; const r = await IMUI.confirm({ title: all ? 'End all sessions?' : 'End this session?', text: `${u.name} is signed out ${all ? 'on every device' : 'on this device'} and has to sign in again.`, confirm: all ? 'End All Sessions' : 'End Session', danger: true, icon: 'logout', keep: 'Cancel' }); if (!r.ok) return;
+      db.sess = db.sess.filter(s => s.user !== u.id || (!all && s.id !== t.dataset.revoke)); persist('sess'); log('Session revoked', 'Session', u.id, all ? 'All sessions' : 'Session ' + t.dataset.revoke, 'Active', 'Revoked'); render(); PS.toast('Signed out.'); }
+  });
+  main.addEventListener('change', e => { if (e.target.name === 'o-route') main.querySelector('#o-dg').hidden = e.target.value !== 'Delegate'; });
+  main.addEventListener('keydown', e => { const tb = e.target.closest('[role=tab]'); if (!tb || !['ArrowRight', 'ArrowLeft'].includes(e.key)) return; const all = [...main.querySelectorAll('[role=tab]')]; const i = all.indexOf(tb); all[(i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length].click(); });
+
+  render();
+  if (qs.get('created') === '1') PS.toast(`${u.name} created as Inactive. Activate the account to send the invitation.`);
+  const doIt = { suspend: 'active', activate: 'inactive', reactivate: 'suspended' }[qs.get('do')];
+  if (doIt && u.status === doIt) setTimeout(() => UM.lifecycle(u, render), 50);
+}
+</script>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

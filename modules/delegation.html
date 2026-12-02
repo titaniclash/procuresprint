@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delegation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400,0..1,0&display=swap">
+<link rel="stylesheet" href="/src/styles/tokens.css">
+<link rel="stylesheet" href="/src/styles/ps.css">
+</head>
+<!-- User Management · Delegation (PS-128): create, edit, cancel. ?id= ?edit=1 ?from= ?to= ?do=cancel -->
+<body data-shell="buyer" data-root=".." data-group="users" data-module="delegation" data-crumbs="User Management|Delegations|Delegation">
+<main id="main"><p class="t-body-md ink-3" aria-busy="true">Loading…</p></main>
+<script src="/assets/js/ps.js"></script>
+<script src="/assets/js/item-ui.js"></script>
+<script src="/assets/js/um.js"></script>
+<script>
+{
+  const { db, esc, d, dt, name, user, chip, status, DST, sec, tbl, sel, sw, persist, log } = UM;
+  const main = document.getElementById('main'), qs = IMUI.qs, F = IMUI.field;
+  const ex = db.deleg.find(x => x.id === qs.get('id'));
+  const isNew = !ex;
+  const x = ex || { id: 'DLG-' + String(46 + db.deleg.length).padStart(4, '0'), from: qs.get('from') || 'USR-1001', to: qs.get('to') || '', types: ['PR Approvals', 'PO Approvals'], start: '2026-12-15', end: '2026-12-19', reason: '', status: 'scheduled', by: 'USR-1011', created: UM.TODAY };
+  const open = ['active', 'scheduled'].includes(x.status);
+  let edit = isNew || (qs.get('edit') === '1' && open);
+  const ALL = 'All eligible approvals';
+  const scopeAll = () => x.types.includes(ALL);
+
+  const view = () => sec('v-t', 'Delegation', '', `<dl class="ps-dl">${[['Delegation ID', esc(x.id)], ['Delegated By', `<a href="user.html?id=${x.from}&tab=deleg">${esc(name(x.from))}</a>`], ['Delegate', `<a href="user.html?id=${x.to}">${esc(name(x.to))}</a>`], ['Delegation Type', esc(x.types.join(', '))], ['Start Date', esc(d(x.start))], ['End Date', esc(d(x.end))], ['Reason', esc(x.reason || '—')], ['Status', status(DST, x.status)], ['Set Up By', `${esc(name(x.by))}${x.by !== x.from ? ' (admin)' : ''} · ${esc(d(x.created))}`], ['Can Be Passed On', 'No']].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`, open ? `<a class="ps-btn ps-btn--secondary" href="delegation.html?id=${x.id}&edit=1"><span class="ms" aria-hidden="true">edit</span>Edit</a>` : '')
+    + sec('vt-t', 'What Happens', '', `<ol class="ps-timeline">${[['done', 'Created', `${name(x.by)} · ${d(x.created)} · both people notified`], [x.status === 'scheduled' ? 'now' : x.status === 'cancelled' && x.start > UM.TODAY ? '' : 'done', 'Starts', `${d(x.start)} 00:00 · eligible tasks go to ${name(x.to)}, marked "on behalf of ${name(x.from)}"`], [x.status === 'active' ? 'now' : ['expired'].includes(x.status) ? 'done' : '', x.status === 'cancelled' ? 'Cancelled' : 'Ends', x.status === 'cancelled' ? 'Tasks went back to ' + name(x.from) : `${d(x.end)} 23:59 · tasks go back to ${name(x.from)} · both people notified`]].map(([s, t, m]) => `<li><span class="ps-timeline__mark${s ? ' ps-timeline__mark--' + s : ''}"><span class="ms" aria-hidden="true">${s === 'done' ? 'check' : s === 'now' ? 'hourglass_top' : 'more_horiz'}</span></span><div><div class="ps-timeline__title">${esc(t)}</div><div class="ps-timeline__meta">${esc(m)}</div></div></li>`).join('')}</ol>`)
+    + sec('vh-t', 'History', '', (() => { const h = db.audit.filter(a => a.target === x.id); return h.length ? tbl('Delegation history', ['When', 'By', 'Action', 'Before', 'After'], h.map(a => [esc(dt(a.at)), esc(a.actor.startsWith('USR') ? name(a.actor) : a.actor), esc(a.action), esc(a.before), esc(a.after)])) : '<p class="t-body-md ink-3">No changes since it was created.</p>'; })());
+  const form = () => { const act = db.users.filter(u => u.status === 'active');
+    return `<div class="ps-errsum ps-alert ps-alert--danger" id="errs" tabindex="-1" hidden></div>` + sec('f-t', isNew ? 'New Delegation' : `Edit ${x.id}`, 'Both people are notified when it is created or changed, and when it ends.', `<div class="ps-formgrid">
+      ${F('d-from', 'Delegated By', sel('d-from', act.map(u => [u.id, `${u.name} · ${u.desig}`]), x.from, x.status === 'active' ? 'disabled' : ''), { help: 'Admins can set up a delegation for someone else.' })}
+      ${F('d-to', 'Delegate', sel('d-to', [['', 'Select an active user'], ...act.filter(u => u.id !== x.from).map(u => [u.id, `${u.name} · ${u.desig}${UM.oooNow(u.id) ? ' · out of office' : ''}`])], x.to), { help: 'Only active users. They act within the types below only.' })}
+      ${F('d-start', 'Start Date', `<input class="ps-input" type="date" id="d-start" value="${x.start}" min="${UM.TODAY}"${x.status === 'active' ? ' readonly' : ''}>`)}
+      ${F('d-end', 'End Date', `<input class="ps-input" type="date" id="d-end" value="${x.end}" min="${UM.TODAY}">`)}
+      ${F('d-reason', 'Reason', `<input class="ps-input" id="d-reason" value="${esc(x.reason)}" placeholder="For example, annual leave">`, { span: true })}
+    </div>`) + sec('s-t', 'Delegation Type', 'Choose what the delegate can approve.', `<div class="ps-stack" style="gap:8px" role="radiogroup" aria-labelledby="s-t"><label class="ps-radio"><input type="radio" name="scope" value="all"${scopeAll() ? ' checked' : ''}><span>All eligible approvals</span></label><label class="ps-radio"><input type="radio" name="scope" value="some"${scopeAll() ? '' : ' checked'}><span>Selected approval types</span></label></div>
+      <div class="um-checks" id="types" style="margin-top:12px"${scopeAll() ? ' hidden' : ''}>${UM.TYPES.map(t => `<label class="ps-check"><input type="checkbox" name="type" value="${esc(t)}"${x.types.includes(t) ? ' checked' : ''}><span>${esc(t)}</span></label>`).join('')}</div>
+      <span class="ps-field__error" id="types-e" hidden></span>
+      <div class="ps-formgrid" style="margin-top:16px">${sw('d-chain', 'Delegate Can Pass It On', false, 'Off by policy. Delegates cannot delegate further.').replace('<input', '<input disabled')}<div class="ps-field"><span class="ps-field__label">Never Delegated</span><span class="t-body-md">Administration, user management and role changes. The delegate does not get access to the delegator’s account.</span></div></div>`);
+  };
+  const render = () => {
+    const head = UM.pagehead(isNew ? 'New Delegation' : `${esc(x.id)} ${status(DST, x.status)}`, isNew ? 'Hand over approvals for a set period. It starts and ends on its own.' : `${esc(name(x.from))} → ${esc(name(x.to))} · ${esc(d(x.start))} – ${esc(d(x.end))}`, ['delegations.html', 'Delegations'], !isNew && open && !edit ? `<button type="button" class="ps-btn ps-btn--danger-outline" id="cancel-d"><span class="ms" aria-hidden="true">cancel</span>${x.status === 'active' ? 'End Now' : 'Cancel Delegation'}</button>` : '');
+    const bar = edit ? `<div class="ps-actionbar"><div class="ps-actionbar__sum"><div><span>Delegation</span><b>${esc(x.id)}</b></div><div><span>Status After Saving</span><b id="st-after">${x.status === 'active' ? 'Active' : 'Scheduled'}</b></div></div><div class="ps-actionbar__btns"><a class="ps-btn ps-btn--text" href="${isNew ? 'delegations.html' : 'delegation.html?id=' + x.id}">Cancel</a><button type="button" class="ps-btn ps-btn--primary" id="save"><span class="ms" aria-hidden="true">check</span>${isNew ? 'Create Delegation' : 'Save Changes'}</button></div></div>` : '';
+    main.innerHTML = `${head}<div class="ps-stack" style="gap:16px">${edit ? form() : view()}</div>${bar}`;
+  };
+  const save = () => {
+    const v = id => (document.getElementById(id)?.value || '').trim(); const errs = []; const err = (id, m) => { errs.push({ id, msg: m }); IMUI.setErr(id, m); };
+    ['d-to', 'd-start', 'd-end', 'd-reason'].forEach(id => IMUI.setErr(id, '')); const te = main.querySelector('#types-e'); te.hidden = true;
+    const all = main.querySelector('[name=scope]:checked').value === 'all'; const types = all ? [ALL] : [...main.querySelectorAll('[name=type]:checked')].map(i => i.value);
+    if (!v('d-to')) err('d-to', 'Choose a delegate.');
+    if (!v('d-start')) err('d-start', 'Choose a start date.');
+    if (!v('d-end')) err('d-end', 'Choose an end date.'); else if (v('d-end') < v('d-start')) err('d-end', 'The end date must be on or after the start date.');
+    if (!v('d-reason')) err('d-reason', 'Give a reason. It is shown to the delegate.');
+    if (!types.length) { errs.push({ id: 'types', msg: 'Choose at least one approval type.' }); te.hidden = false; te.innerHTML = '<span class="ms" aria-hidden="true">error</span>Choose at least one approval type.'; }
+    const clash = v('d-to') && db.deleg.find(o => o.id !== x.id && o.from === v('d-from') && ['active', 'scheduled'].includes(o.status) && o.start <= v('d-end') && o.end >= v('d-start'));
+    if (clash) err('d-start', `${name(v('d-from'))} already has ${clash.id} to ${name(clash.to)} for ${d(clash.start)} – ${d(clash.end)}. Change the dates or edit that one.`);
+    if (errs.length) { IMUI.errsum(main.querySelector('#errs'), errs); return; }
+    const before = `${name(x.to)} · ${d(x.start)} – ${d(x.end)}`;
+    Object.assign(x, { from: v('d-from') || x.from, to: v('d-to'), start: v('d-start'), end: v('d-end'), reason: v('d-reason'), types, status: v('d-start') <= UM.TODAY ? 'active' : 'scheduled' });
+    if (isNew) { db.deleg.unshift(x); log('Delegation created', 'Delegation', x.id, 'Delegate', '—', `${name(x.to)} · ${d(x.start)} – ${d(x.end)}`, x.reason); }
+    else log('Delegation changed', 'Delegation', x.id, 'Details', before, `${name(x.to)} · ${d(x.start)} – ${d(x.end)}`);
+    persist('deleg'); location.href = `delegation.html?id=${x.id}&saved=${isNew ? 'new' : 'edit'}`;
+  };
+  const cancel = async () => { const r = await IMUI.confirm({ title: x.status === 'active' ? `End ${x.id} now?` : `Cancel ${x.id}?`, text: `Approval tasks go back to ${name(x.from)} straight away. ${name(x.to)} and ${name(x.from)} are notified.`, confirm: x.status === 'active' ? 'End Now' : 'Cancel Delegation', danger: true, icon: 'cancel', keep: 'Keep It', comment: { label: 'Reason', required: false } }); if (!r.ok) return;
+    const was = DST[x.status][1]; x.status = 'cancelled'; persist('deleg'); log('Delegation cancelled', 'Delegation', x.id, 'Status', was, 'Cancelled', r.comment); render(); PS.toast(`${x.id} cancelled. Tasks are back with ${name(x.from)}.`); };
+  main.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return; if (t.id === 'save') save(); if (t.id === 'cancel-d') cancel(); });
+  main.addEventListener('change', e => { if (e.target.name === 'scope') main.querySelector('#types').hidden = e.target.value === 'all'; if (e.target.id === 'd-start') main.querySelector('#st-after').textContent = e.target.value <= UM.TODAY ? 'Active' : 'Scheduled';
+    if (e.target.id === 'd-from') { const to = main.querySelector('#d-to'); [...to.options].forEach(o => { o.hidden = o.value === e.target.value; }); if (to.value === e.target.value) to.value = ''; } });
+  render();
+  const sv = qs.get('saved'); if (sv) PS.toast(sv === 'new' ? `${x.id} created. ${name(x.to)} and ${name(x.from)} were notified.` : `${x.id} saved. Both people were notified of the change.`);
+  if (qs.get('do') === 'cancel' && open) setTimeout(cancel, 50);
+}
+</script>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

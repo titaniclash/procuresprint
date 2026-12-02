@@ -10,54 +10,59 @@
 <link rel="stylesheet" href="/src/styles/tokens.css">
 <link rel="stylesheet" href="/src/styles/ps.css">
 </head>
-<!-- Module landing · archetype: Workbench · generated from build/pages_d.py -->
+<!-- User Management · User Directory (PS-180): search, filters, account status, last login. Workbench archetype. -->
 <body data-shell="buyer" data-root=".." data-group="users" data-module="users" data-crumbs="User Management|Users">
-<main id="main"><p class="t-body-md ink-3">Loading…</p></main>
+<main id="main"><p class="t-body-md ink-3" aria-busy="true">Loading…</p></main>
 <script src="/assets/js/ps.js"></script>
+<script src="/assets/js/item-ui.js"></script>
+<script src="/assets/js/um.js"></script>
 <script>
-
-const US = [
-  ['john.doe','John Doe','Procurement Lead','Procurement','All Indian entities','active','Today 09:12'],
-  ['ananya.rao','Ananya Rao','Category Lead · IT','Sourcing','All Indian entities','active','Today 08:40'],
-  ['rohan.shah','Rohan Shah','Buyer','Procurement','Mindsprint Digital · IN01','active','Yesterday'],
-  ['meera.iyer','Meera Iyer','Approver','IT Operations','Mindsprint Digital · IN01','active','Yesterday'],
-  ['priya.nair','Priya Nair','AP Specialist','Finance','All Indian entities','active','22 Sep 2025'],
-  ['vikram.sen','Vikram Sen','Finance Controller · CFO office','Finance','All Indian entities','active','22 Sep 2025'],
-  ['neha.patel','Neha Patel','Business User','Marketing','Corporate Services · IN02','invited','—'],
-  ['amit.das','Amit Das','Business User','Admin','Mindsprint Digital · IN01','locked','10 Sep 2025'],
-  ['sara.khan','Sara Khan','Business User','IT','Mindsprint Digital · IN01','inactive','02 Jun 2025'],
-];
-window.PAGE = {
-  title: 'Users',
-  switch: [{ label: 'Users', current: true }, { label: 'Roles & Permissions', href: 'roles.html' }],
-  banner: '<div class="ps-alert" role="note"><span class="ms" aria-hidden="true">info</span><div><div class="ps-alert__title">No Figma reference</div><div class="ps-alert__text">User Management is expandable in the Figma navigation but has no screens. Layout and actions follow the shared workbench pattern; content is representative sample data to confirm with the module owner.</div></div></div>',
-  statuses: { active: ['success', 'Active'], invited: ['info', 'Invited'], locked: ['danger', 'Locked'], inactive: ['', 'Inactive'] },
-  kpis: [
-    { label: 'Total users', value: '9', sub: '6 active', icon: 'group', tone: 'info' },
-    { label: 'Pending invites', value: '1', sub: 'Expires in 5 days', icon: 'mail', tone: 'brand', match: 'invited' },
-    { label: 'Locked accounts', value: '1', sub: 'Failed sign-ins', icon: 'lock', tone: 'danger', match: 'locked' },
-    { label: 'Roles in use', value: '7', sub: 'Of 9 defined roles', icon: 'badge', tone: 'success' },
-  ],
-  tableTitle: 'All users', search: 'Name, email or role…',
-  create: [{ label: 'Invite user', icon: 'person_add' }],
-  gridActions: [{ label: 'Import users', icon: 'upload_file' }],
-  views: [{ label: 'All', match: '' }, { label: 'Active', match: 'active' }, { label: 'Invited', match: 'invited' }, { label: 'Locked', match: 'locked' }, { label: 'Inactive', match: 'inactive' }],
-  columns: [
-    { key: 'id', label: 'User', sticky: true, sort: true, sortVal: r => r.name, render: r => `<a class="cell-id" href="#" data-preview="${esc(r.id)}">${esc(r.name)}</a><br><small class="t-body-sm ink-3">${esc(r.id)}@mindsprint.example</small>` },
-    { key: 'role', label: 'Role', sort: true },
-    { key: 'dept', label: 'Department', sort: true },
-    { opt: true, key: 'scope', label: 'Data access' },
-    { key: 'status', label: 'Status', render: r => H.status(r) },
-    { opt: true, key: 'last', label: 'Last sign-in' },
-  ],
-  bulk: ['Change role', 'Deactivate', 'Resend invite'],
-  rows: US.map(([id, name, role, dept, scope, status, last]) => ({ id, name, role, dept, scope, status, last, tags: status })),
-  rowMenu: r => [{ label: 'View user', icon: 'visibility', preview: r.id }, { label: 'Edit role & access', icon: 'manage_accounts' }, r.status === 'invited' ? { label: 'Resend invite', icon: 'send', toast: `Invite resent to ${r.name}` } : null, r.status === 'locked' ? { label: 'Unlock account', icon: 'lock_open', toast: `${r.name} unlocked` } : null, { label: 'Reset password', icon: 'key' }, { label: 'View activity log', icon: 'history' }, '-', { label: r.status === 'inactive' ? 'Reactivate' : 'Deactivate', icon: r.status === 'inactive' ? 'person_check' : 'person_off', danger: r.status !== 'inactive' }],
-  preview: { title: r => r.name, sub: r => `${r.role} · ${r.dept}`, fields: [['User ID', r => esc(r.id)], ['Data access', r => esc(r.scope)], ['Last sign-in', r => esc(r.last)]], primary: r => 'Edit role & access' },
-};
+{
+  const { db, esc, name, oooNow, ST } = UM;
+  const rows = db.users.map(u => ({ ...u, tags: [u.status, oooNow(u.id) ? 'ooo' : '', u.mfa ? '' : 'nomfa'].filter(Boolean).join(' ') }));
+  const count = s => rows.filter(r => r.status === s).length;
+  const LIFE = { active: ['Suspend', 'block', 'suspend'], suspended: ['Reactivate', 'restart_alt', 'reactivate'], inactive: ['Activate', 'check_circle', 'activate'] };
+  window.PAGE = {
+    title: 'User Management',
+    meta: () => 'Profiles, account status and access for everyone who signs in to Procuresprint. Identity is managed in Keycloak; changes here sync straight away.',
+    switch: UM.subnav('users'),
+    statuses: ST,
+    kpis: [
+      { label: 'Total users', value: String(rows.length), sub: `${db.users.filter(u => u.lastLogin && u.lastLogin >= '2026-11-25').length} signed in this week`, icon: 'group', tone: 'info' },
+      { label: 'Active', match: 'active', icon: 'check_circle', tone: 'success', meta: m => 'Can sign in' },
+      { label: 'Suspended', match: 'suspended', icon: 'block', tone: 'danger', meta: m => 'Access blocked' },
+      { label: 'Inactive', match: 'inactive', icon: 'pending', tone: 'brand', meta: m => 'Not yet activated' },
+      { label: 'Out of office today', match: 'ooo', icon: 'flight_takeoff', tone: 'warning', meta: m => 'Approvals go to delegates' },
+    ],
+    tableTitle: 'User Directory', search: 'Name, email, employee ID or designation…',
+    create: [{ label: 'Add User', icon: 'person_add', href: 'user.html?new=1' }],
+    gridActions: [{ label: 'Bulk Upload', icon: 'upload_file', href: 'user-bulk.html' }],
+    views: [{ label: 'All', match: '' }, { label: 'Active', match: 'active' }, { label: 'Suspended', match: 'suspended' }, { label: 'Inactive', match: 'inactive' }, { label: 'Out of Office', match: 'ooo' }, { label: 'No MFA', match: 'nomfa' }],
+    columns: [
+      { key: 'id', label: 'User', sticky: true, sort: true, sortVal: r => r.name, render: r => `<a class="cell-id" href="user.html?id=${esc(r.id)}">${esc(r.name)}</a><br><small class="t-body-sm ink-3">${esc(r.email)}</small>` },
+      { key: 'empId', label: 'Employee ID', sort: true },
+      { key: 'desig', label: 'Designation', sort: true },
+      { key: 'dept', label: 'Department', sort: true },
+      { opt: true, key: 'mgr', label: 'Reporting Manager', render: r => H.dash(r.mgr ? name(r.mgr) : '') },
+      { key: 'status', label: 'Account Status', render: r => H.status(r) + (oooNow(r.id) ? ' ' + H.chip('warning', 'Out of office', 'flight_takeoff') : '') },
+      { key: 'lastLogin', label: 'Last Login', sort: true, sortVal: r => r.lastLogin || '0', render: r => r.lastLogin ? esc(UM.dt(r.lastLogin)) : '<span class="ink-3">Never</span>' },
+    ],
+    bulk: ['Activate', 'Suspend', 'Add to Group', 'Reset Password'],
+    rows,
+    rowAction: r => `<a class="ps-iconbtn ps-iconbtn--sm" href="user.html?id=${esc(r.id)}" aria-label="Open ${esc(r.name)}"><span class="ms" aria-hidden="true">visibility</span></a>`,
+    rowMenu: r => [
+      { label: 'View Profile', icon: 'person', href: `user.html?id=${r.id}` },
+      { label: 'Edit Profile', icon: 'edit', href: `user.html?id=${r.id}&edit=1` },
+      { label: 'Manage Access', icon: 'admin_panel_settings', href: `user.html?id=${r.id}&tab=access` },
+      { label: 'Out of Office', icon: 'flight_takeoff', href: `user.html?id=${r.id}&tab=ooo` },
+      '-',
+      { label: LIFE[r.status][0], icon: LIFE[r.status][1], href: `user.html?id=${r.id}&do=${LIFE[r.status][2]}`, danger: r.status === 'active' },
+    ],
+    note: 'Sample data. Last login is stored in UTC and shown in your local time (IST).',
+  };
+}
 </script>
 <script src="/assets/js/workbench.js"></script>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>
-
