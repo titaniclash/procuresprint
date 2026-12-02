@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>User groups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400,0..1,0&display=swap">
+<link rel="stylesheet" href="/src/styles/tokens.css">
+<link rel="stylesheet" href="/src/styles/ps.css">
+</head>
+<!-- User Management · User Groups (PS-130): list with members, roles and status. Workbench archetype. -->
+<body data-shell="buyer" data-root=".." data-group="users" data-module="user-groups" data-crumbs="User Management|User Groups">
+<main id="main"><p class="t-body-md ink-3" aria-busy="true">Loading…</p></main>
+<script src="/assets/js/ps.js"></script>
+<script src="/assets/js/item-ui.js"></script>
+<script src="/assets/js/um.js"></script>
+<script>
+{
+  const { db, esc, members, GST } = UM;
+  const rows = db.groups.map(g => ({ ...g, n: members(g.id).length, tags: g.status }));
+  window.PAGE = {
+    title: 'User Management',
+    meta: () => 'Groups bundle people by department or responsibility. Members get the group’s roles on top of their own.',
+    switch: UM.subnav('groups'),
+    statuses: GST,
+    kpis: [
+      { label: 'Groups', value: String(rows.length), sub: `${rows.filter(r => r.status === 'active').length} active`, icon: 'groups', tone: 'info' },
+      { label: 'People in groups', value: String(db.users.filter(u => u.groups.length).length), sub: `of ${db.users.length} users`, icon: 'group', tone: 'success' },
+      { label: 'Without members', value: String(rows.filter(r => !r.n).length), sub: 'Consider deactivating', icon: 'group_off', tone: 'warning' },
+      { label: 'Inactive', match: 'inactive', icon: 'block', tone: 'brand', meta: () => 'No new members' },
+    ],
+    tableTitle: 'User Groups', search: 'Group name, department or role…',
+    create: [{ label: 'Create Group', icon: 'group_add', href: 'group.html?new=1' }],
+    views: [{ label: 'All', match: '' }, { label: 'Active', match: 'active' }, { label: 'Inactive', match: 'inactive' }],
+    columns: [
+      { key: 'name', label: 'Group Name', sticky: true, sort: true, render: r => `<a class="cell-id" href="group.html?id=${esc(r.id)}">${esc(r.name)}</a><br><small class="t-body-sm ink-3">${esc(r.id)}${r.parent ? ' · in ' + esc(UM.group(r.parent).name) : ''}</small>` },
+      { key: 'desc', label: 'Description', wrap: true },
+      { key: 'dept', label: 'Department', sort: true },
+      { key: 'n', label: 'Members', num: true, sort: true },
+      { key: 'roles', label: 'Assigned Roles', render: r => r.roles.map(x => H.chip('plain', x)).join(' ') },
+      { key: 'status', label: 'Status', render: r => H.status(r) },
+      { opt: true, key: 'updated', label: 'Last Changed', render: r => esc(UM.d(r.updated)) },
+    ],
+    bulk: ['Deactivate', 'Export Members'],
+    rows,
+    rowAction: r => `<a class="ps-iconbtn ps-iconbtn--sm" href="group.html?id=${esc(r.id)}" aria-label="Open ${esc(r.name)}"><span class="ms" aria-hidden="true">visibility</span></a>`,
+    rowMenu: r => [
+      { label: 'Edit Group', icon: 'edit', href: `group.html?id=${r.id}&edit=1` },
+      { label: 'Manage Members', icon: 'group_add', href: `group.html?id=${r.id}&tab=members` },
+      { label: 'Membership History', icon: 'history', href: `group.html?id=${r.id}&tab=hist` },
+      '-',
+      r.status === 'active' ? { label: 'Deactivate', icon: 'block', href: `group.html?id=${r.id}&do=deactivate`, danger: true } : { label: 'Activate', icon: 'check_circle', href: `group.html?id=${r.id}&do=activate` },
+    ],
+    note: 'Sample data. A user can belong to more than one group.',
+  };
+}
+</script>
+<script src="/assets/js/workbench.js"></script>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

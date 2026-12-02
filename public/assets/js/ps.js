@@ -36,8 +36,13 @@
           { id: 'spend', label: 'Spend Analytics', href: 'modules/spend.html' },
           { id: 'reports', label: 'Reports', href: 'modules/reports.html' } ] },
         { id: 'users', label: 'User Management', icon: 'manage_accounts', items: [
-          { id: 'users', label: 'Users', href: 'modules/users.html' },
-          { id: 'roles', label: 'Roles & Permissions', href: 'modules/roles.html' } ] },
+          { id: 'users', label: 'Users', href: 'modules/users.html', also: ['user', 'user-bulk'] },
+          { id: 'user-groups', label: 'User Groups', href: 'modules/user-groups.html', also: ['group'] },
+          { id: 'roles', label: 'Roles & Permissions', href: 'modules/roles.html' },
+          { id: 'user-security', label: 'Authentication & Security', href: 'modules/user-security.html' },
+          { id: 'user-sessions', label: 'Sessions', href: 'modules/user-sessions.html' },
+          { id: 'delegations', label: 'Delegations', href: 'modules/delegations.html', also: ['delegation'] },
+          { id: 'user-audit', label: 'Audit Log', href: 'modules/user-audit.html' } ] },
         { id: 'items', label: 'Item Master', icon: 'inventory_2', items: [
           { id: 'item-requests', label: 'Item requests', href: 'modules/item-requests.html', also: ['item-request-new', 'item-request', 'item-mdm-review', 'item-review', 'item-finance-review', 'item-approval'] },
           { id: 'item-master', label: 'Item master', href: 'modules/item-master.html', also: ['item-record'] },

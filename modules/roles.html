@@ -3,57 +3,73 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Roles & Permissions</title>
+<title>Roles and permissions</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400,0..1,0&display=swap">
 <link rel="stylesheet" href="/src/styles/tokens.css">
 <link rel="stylesheet" href="/src/styles/ps.css">
 </head>
-<!-- Module landing · archetype: Workbench · generated from build/pages_d.py -->
-<body data-shell="buyer" data-root=".." data-group="users" data-module="roles" data-crumbs="User Management|Roles & Permissions">
-<main id="main"><p class="t-body-md ink-3">Loading…</p></main>
+<!-- User Management · Roles & Permissions (PS-212 FR3): role list, permission matrix per module, assigned people and groups. -->
+<body data-shell="buyer" data-root=".." data-group="users" data-module="roles" data-crumbs="User Management|Roles &amp; Permissions">
+<main id="main"><p class="t-body-md ink-3" aria-busy="true">Loading…</p></main>
 <script src="/assets/js/ps.js"></script>
+<script src="/assets/js/item-ui.js"></script>
+<script src="/assets/js/um.js"></script>
 <script>
+{
+  const { db, esc, name, chip, status, ST, GST, sec, tbl, persist, log, MODS, ACTS } = UM;
+  const main = document.getElementById('main'), qs = IMUI.qs, F = IMUI.field;
+  let cur = db.roles.find(r => r.name === qs.get('role')) || db.roles[0], edit = false, q = '', sub = 'perms';
+  const direct = r => db.users.filter(u => u.roles.includes(r.name));
+  const viaGroups = r => db.groups.filter(g => g.roles.includes(r.name));
+  const reach = r => new Set([...direct(r), ...viaGroups(r).filter(g => g.status === 'active').flatMap(g => UM.members(g.id))].map(u => u.id)).size;
 
-const RL = [
-  ['ROLE-01','Business User','Raise demands and PRs, shop catalogs, confirm receipts',412,'system'],
-  ['ROLE-02','Buyer','Convert PRs to POs, run RFx, manage catalogs',38,'system'],
-  ['ROLE-03','Approver','Approve PRs, POs and invoices within limits',64,'system'],
-  ['ROLE-04','Category Lead','Own category strategy, sourcing events and renewals',9,'system'],
-  ['ROLE-05','CPO','Enterprise view of spend, savings and risk',1,'system'],
-  ['ROLE-06','CFO office','Commitments, liabilities and payment approvals',4,'system'],
-  ['ROLE-07','AP Specialist','Match, resolve and schedule invoices',12,'custom'],
-  ['ROLE-08','Receiving clerk','Record goods receipts against ASNs',27,'custom'],
-  ['ROLE-09','Auditor (read only)','Read access to all documents and logs',2,'custom'],
-];
-window.PAGE = {
-  title: 'Roles & Permissions',
-  switch: [{ label: 'Users', href: 'users.html' }, { label: 'Roles & Permissions', current: true }],
-  banner: '<div class="ps-alert" role="note"><span class="ms" aria-hidden="true">info</span><div><div class="ps-alert__title">No Figma reference</div><div class="ps-alert__text">Roles mirror the six personas designed on the Figma Home screens, plus three operational roles. Layout and actions follow the shared workbench pattern; content is representative sample data to confirm with the module owner.</div></div></div>',
-  statuses: { system: ['info', 'Standard'], custom: ['', 'Custom'] },
-  kpis: [
-    { label: 'Roles', value: '9', sub: '6 standard · 3 custom', icon: 'badge', tone: 'info' },
-    { label: 'Users assigned', value: '569', sub: 'Across all entities', icon: 'group', tone: 'success' },
-    { label: 'Approval limits', value: '4', sub: 'Value tiers up to ₹25 L+', icon: 'rule', tone: 'warning' },
-    { label: 'Pending changes', value: '0', sub: 'No role edits awaiting review', icon: 'pending', tone: 'brand' },
-  ],
-  tableTitle: 'Roles', search: 'Search role…',
-  create: [{ label: 'Create role', icon: 'add' }],
-  views: [{ label: 'All', match: '' }, { label: 'Standard', match: 'system' }, { label: 'Custom', match: 'custom' }],
-  columns: [
-    { key: 'id', label: 'Role', sticky: true, sort: true, sortVal: r => r.name, render: r => `<a class="cell-id" href="#" data-preview="${esc(r.id)}">${esc(r.name)}</a><br><small class="t-body-sm ink-3">${esc(r.id)}</small>` },
-    { key: 'desc', label: 'What it can do', wrap: true },
-    { key: 'n', label: 'Users', num: true, sort: true },
-    { key: 'status', label: 'Type', render: r => H.status(r) },
-  ],
-  rows: RL.map(([id, name, desc, n, status]) => ({ id, name, desc, n, status, tags: status })),
-  rowMenu: r => [{ label: 'View permissions', icon: 'visibility', preview: r.id }, { label: 'Edit permissions', icon: 'edit' }, { label: 'Duplicate role', icon: 'content_copy', toast: `Copy of ${r.name} created` }, { label: 'View users', icon: 'group', href: 'users.html' }, r.status === 'custom' ? '-' : null, r.status === 'custom' ? { label: 'Delete role', icon: 'delete', danger: true } : null],
-  preview: { title: r => r.name, sub: r => r.id, fields: [['Users', r => esc(r.n)], ['Type', r => r.status === 'system' ? 'Standard' : 'Custom']], extra: r => `<p class="t-body-md">${esc(r.desc)}</p>`, primary: r => 'Edit permissions' },
-};
+  const matrix = r => `<div class="ps-table-scroll"><table class="ps-matrix um-perm"><caption class="sr-only">Permissions for ${esc(r.name)}</caption><thead><tr><th scope="col">Module</th>${ACTS.map(([, l]) => `<th scope="col">${l}</th>`).join('')}</tr></thead><tbody>${MODS.map(m => `<tr><th scope="row">${esc(m)}</th>${ACTS.map(([k, l]) => { const on = (r.perms[m] || '').includes(k);
+    return `<td>${edit ? `<label class="ps-check" style="justify-content:center"><input type="checkbox" data-m="${esc(m)}" data-k="${k}"${on ? ' checked' : ''} aria-label="${esc(l)} in ${esc(m)}"></label>` : on ? '<span class="ms" style="color:var(--ps-success-fg)" aria-label="Allowed">check</span>' : '<span class="ink-3" aria-label="Not allowed">—</span>'}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="t-body-sm ink-3" style="margin-top:8px">View: open and read · Create: raise new documents · Edit: change documents · Approve: act on approval tasks · Configure: change module settings.</p>`;
+  const assigned = r => `<h3 class="t-title-sm" style="margin-bottom:8px">People With This Role Directly (${direct(r).length})</h3>${direct(r).length ? tbl('People', ['Name', 'Designation', 'Account Status'], direct(r).map(u => [`<a href="user.html?id=${u.id}&tab=access">${esc(u.name)}</a>`, esc(u.desig), status(ST, u.status)])) : '<p class="t-body-md ink-3">Nobody.</p>'}
+    <h3 class="t-title-sm" style="margin:16px 0 8px">Groups That Give This Role (${viaGroups(r).length})</h3>${viaGroups(r).length ? tbl('Groups', ['Group', 'Members', 'Status'], viaGroups(r).map(g => [`<a href="group.html?id=${g.id}&tab=roles">${esc(g.name)}</a>`, String(UM.members(g.id).length), status(GST, g.status)])) : '<p class="t-body-md ink-3">No groups.</p>'}`;
+  const detail = r => {
+    const locked = r.type === 'System';
+    const head = edit ? `<div class="ps-formgrid">${F('r-name', 'Role Name', `<input class="ps-input" id="r-name" value="${esc(r.name)}"${locked ? ' readonly' : ''}>`)}${F('r-desc', 'Description', `<input class="ps-input" id="r-desc" value="${esc(r.desc)}">`, { span: true })}</div>`
+      : `<p class="t-body-md">${esc(r.desc)}</p><p class="t-body-sm ink-3" style="margin-top:4px">${reach(r)} ${reach(r) === 1 ? 'person has' : 'people have'} this role · ${direct(r).length} directly, the rest through ${viaGroups(r).length} ${viaGroups(r).length === 1 ? 'group' : 'groups'}</p>`;
+    const act = edit ? '' : `<div class="ps-row" style="gap:8px">${locked ? '' : '<button type="button" class="ps-btn ps-btn--secondary" id="edit"><span class="ms" aria-hidden="true">edit</span>Edit Permissions</button>'}<button type="button" class="ps-btn ps-btn--${locked ? 'secondary' : 'text'}" id="dup"><span class="ms" aria-hidden="true">content_copy</span>Duplicate</button></div>`;
+    return `<section class="ps-section" aria-labelledby="rd-t"><div class="ps-section__head"><div><h2 class="ps-section__title" id="rd-t">${esc(r.name)} ${chip(locked ? 'info' : 'plain', r.type)}${r.priv ? ' ' + chip('warning', 'Privileged') : ''}</h2></div>${act}</div><div class="ps-section__body">${head}
+      ${locked && !edit ? '<div class="ps-alert" role="note" style="margin-top:12px"><span class="ms" aria-hidden="true">lock</span><div><div class="ps-alert__text">System roles come with Procuresprint and cannot be changed. Duplicate one to make a custom role.</div></div></div>' : ''}
+      <div class="ps-tabs" role="tablist" aria-label="Role" style="margin-top:16px"><button class="ps-tab" role="tab" aria-selected="${sub === 'perms'}" data-sub="perms">Permissions</button><button class="ps-tab" role="tab" aria-selected="${sub === 'who'}" data-sub="who">Assigned To <span class="ps-count">${reach(r)}</span></button></div>
+      <div style="margin-top:16px">${sub === 'perms' ? matrix(r) : assigned(r)}</div></div></section>`;
+  };
+  const render = () => {
+    const list = db.roles.filter(r => !q || r.name.toLowerCase().includes(q));
+    main.innerHTML = `<div class="ps-pagehead"><div class="ps-pagehead__text"><h1 class="t-headline">User Management</h1>${UM.subnavHtml('roles')}<p class="ps-pagehead__meta">What each role can do in each module. Roles and permissions sync to Keycloak.</p></div></div>
+      <div class="um-split"><section class="ps-card" aria-labelledby="rl-t"><div class="ps-card__head"><h2 class="ps-card__title" id="rl-t">Roles <span class="ps-count">${db.roles.length}</span></h2><button type="button" class="ps-btn ps-btn--primary ps-btn--sm" id="new"${edit ? ' disabled' : ''}><span class="ms" aria-hidden="true">add</span>New Role</button></div><div class="ps-card__body">
+        <div class="ps-inputwrap" style="margin-bottom:8px"><span class="ms" aria-hidden="true">search</span><input class="ps-input" id="rq" type="search" placeholder="Search roles" aria-label="Search roles" value="${esc(q)}"></div>
+        <div class="um-rolelist">${list.map(r => `<button type="button" data-role="${r.id}" aria-current="${r.id === cur.id}"${edit && r.id !== cur.id ? ' disabled' : ''}>${esc(r.name)}<small>${r.type} · ${reach(r)} ${reach(r) === 1 ? 'person' : 'people'}</small></button>`).join('') || '<p class="t-body-sm ink-3">No roles match.</p>'}</div></div></section>
+      <div>${detail(cur)}</div></div>
+      ${edit ? `<div class="ps-actionbar"><div class="ps-actionbar__sum"><div><span>Role</span><b>${esc(cur.name)}</b></div><div><span>Affects</span><b>${reach(cur)} people</b></div></div><div class="ps-actionbar__btns"><button type="button" class="ps-btn ps-btn--text" id="cancel">Cancel</button><button type="button" class="ps-btn ps-btn--primary" id="save"><span class="ms" aria-hidden="true">check</span>Save Role</button></div></div>` : ''}`;
+  };
+  let draft = null;
+  main.addEventListener('click', e => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.dataset.role) { cur = db.roles.find(r => r.id === t.dataset.role); sub = 'perms'; render(); }
+    else if (t.dataset.sub) { sub = t.dataset.sub; render(); }
+    else if (t.id === 'edit') { draft = JSON.parse(JSON.stringify(cur)); edit = true; sub = 'perms'; render(); }
+    else if (t.id === 'dup' || t.id === 'new') { const base = t.id === 'dup' ? cur : { name: 'New role', desc: '', perms: {} }; const r = { id: 'ROL-' + String(db.roles.length + 1).padStart(2, '0'), name: t.id === 'dup' ? `${base.name} (copy)` : 'New role', desc: base.desc, type: 'Custom', perms: { ...base.perms } }; db.roles.push(r); draft = { isNew: true }; cur = r; edit = true; sub = 'perms'; render(); main.querySelector('#r-name').select(); }
+    else if (t.id === 'cancel') { if (draft?.isNew) { db.roles = db.roles.filter(r => r.id !== cur.id); UM.db.roles = db.roles; cur = db.roles[0]; } edit = false; draft = null; render(); }
+    else if (t.id === 'save') { const nm = main.querySelector('#r-name').value.trim(); IMUI.setErr('r-name', '');
+      if (!nm) { IMUI.setErr('r-name', 'Enter a role name.'); return; } if (db.roles.some(r => r.id !== cur.id && r.name.toLowerCase() === nm.toLowerCase())) { IMUI.setErr('r-name', 'A role with this name already exists.'); return; }
+      const perms = {}; main.querySelectorAll('[data-m]:checked').forEach(i => { perms[i.dataset.m] = (perms[i.dataset.m] || '') + i.dataset.k; });
+      const changed = MODS.filter(m => (cur.perms[m] || '') !== (perms[m] || ''));
+      changed.forEach(m => log('Permission changed', 'Role', cur.id, m, (cur.perms[m] || '—'), (perms[m] || '—')));
+      if (draft?.isNew) log('Role created', 'Role', cur.id, 'Role', '—', nm);
+      Object.assign(cur, { name: nm, desc: main.querySelector('#r-desc').value.trim(), perms }); persist('roles'); edit = false; draft = null; render(); PS.toast(`${nm} saved. ${changed.length} ${changed.length === 1 ? 'module' : 'modules'} changed, synced to Keycloak.`); }
+  });
+  main.addEventListener('input', e => { if (e.target.id === 'rq') { q = e.target.value.toLowerCase(); const pos = e.target.selectionStart; render(); const i = main.querySelector('#rq'); i.focus(); i.setSelectionRange(pos, pos); } });
+  main.addEventListener('change', e => { const i = e.target; if (i.dataset.k && i.dataset.k !== 'V' && i.checked) { const v = main.querySelector(`[data-m="${CSS.escape(i.dataset.m)}"][data-k="V"]`); if (v && !v.checked) { v.checked = true; PS.toast('View was turned on too: every other permission needs it.'); } } if (i.dataset.k === 'V' && !i.checked) main.querySelectorAll(`[data-m="${CSS.escape(i.dataset.m)}"]`).forEach(x => { x.checked = false; }); });
+  render();
+}
 </script>
-<script src="/assets/js/workbench.js"></script>
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>
-

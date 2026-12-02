@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audit log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400,0..1,0&display=swap">
+<link rel="stylesheet" href="/src/styles/tokens.css">
+<link rel="stylesheet" href="/src/styles/ps.css">
+</head>
+<!-- User Management · Audit Log (PS-129): user, role, group, permission, delegation, session and settings changes with before/after. -->
+<body data-shell="buyer" data-root=".." data-group="users" data-module="user-audit" data-crumbs="User Management|Audit Log">
+<main id="main"><p class="t-body-md ink-3" aria-busy="true">Loading…</p></main>
+<script src="/assets/js/ps.js"></script>
+<script src="/assets/js/item-ui.js"></script>
+<script src="/assets/js/um.js"></script>
+<script>
+{
+  const { db, esc, name, dt } = UM;
+  const who = a => a.actor.startsWith('USR') ? name(a.actor) : a.actor;
+  const obj = a => a.type === 'User' || a.type === 'Session' ? (UM.user(a.target) ? `<a href="user.html?id=${a.target}&tab=hist">${esc(name(a.target))}</a>` : esc(a.target)) : a.type === 'Group' ? `<a href="group.html?id=${a.target}&tab=hist">${esc(UM.group(a.target)?.name || a.target)}</a>` : a.type === 'Delegation' ? `<a href="delegation.html?id=${a.target}">${esc(a.target)}</a>` : a.type === 'Role' ? esc(db.roles.find(r => r.id === a.target)?.name || a.target) : esc(a.target);
+  const TAG = { User: 'user', Session: 'session', Group: 'group', Role: 'role', Delegation: 'deleg', Settings: 'settings' };
+  const rows = db.audit.map(a => ({ ...a, tags: [TAG[a.type], a.at.startsWith(UM.TODAY) ? 'today' : '', /suspend|activat/i.test(a.action) ? 'life' : '', a.via === 'Keycloak' || /fail/i.test(a.action) ? 'kc' : '', /out of office/i.test(a.action) ? 'deleg' : ''].filter(Boolean).join(' ') }));
+  const q = IMUI.qs.get('q');
+  window.PAGE = {
+    title: 'User Management',
+    meta: () => 'Every change to users, roles, groups, permissions, delegations, sessions and security settings: who, when, and the value before and after. Read only.',
+    switch: UM.subnav('audit'),
+    kpis: [
+      { label: 'Changes today', match: 'today', icon: 'today', tone: 'info', meta: () => 'Across all areas' },
+      { label: 'Account status changes', match: 'life', icon: 'manage_accounts', tone: 'danger', meta: () => 'Activate, suspend, reactivate' },
+      { label: 'From Keycloak', match: 'kc', icon: 'sync_problem', tone: 'warning', meta: () => 'Lockouts and sync errors' },
+      { label: 'Records', value: String(rows.length), sub: 'Sample period', icon: 'history', tone: 'brand' },
+    ],
+    tableTitle: 'Audit Log', search: 'Person, action, field or value…',
+    views: [{ label: 'All', match: '' }, { label: 'Users', match: 'user' }, { label: 'Groups', match: 'group' }, { label: 'Roles & Permissions', match: 'role' }, { label: 'Delegation & OOO', match: 'deleg' }, { label: 'Sessions', match: 'session' }, { label: 'Settings', match: 'settings' }],
+    columns: [
+      { key: 'at', label: 'When', sticky: true, sort: true, render: r => `<span class="cell-2line">${esc(dt(r.at))}<small>${esc(r.id)}</small></span>` },
+      { key: 'actor', label: 'Changed By', sort: true, sortVal: who, render: r => esc(who(r)) },
+      { key: 'action', label: 'Action', sort: true },
+      { key: 'target', label: 'Changed Item', render: r => `${obj(r)}<br><small class="t-body-sm ink-3">${esc(r.type)}</small>` },
+      { key: 'field', label: 'Field' },
+      { key: 'before', label: 'Before', wrap: true, render: r => `<span class="ink-3">${esc(r.before)}</span>` },
+      { key: 'after', label: 'After', wrap: true },
+      { opt: true, key: 'via', label: 'Source' },
+      { opt: true, key: 'reason', label: 'Reason', wrap: true, render: r => H.dash(r.reason) },
+    ],
+    rows,
+    rowAction: () => '',
+    rowMenu: r => [{ label: 'Copy Record ID', icon: 'content_copy', toast: `${r.id} copied` }],
+    note: 'Audit records cannot be edited or deleted. Times are shown in IST.',
+  };
+  if (q) document.addEventListener('DOMContentLoaded', () => { const i = document.getElementById('wb-q'); if (i) { i.value = q; i.dispatchEvent(new Event('input')); } });
+}
+</script>
+<script src="/assets/js/workbench.js"></script>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

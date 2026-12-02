@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bulk user upload</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400,0..1,0&display=swap">
+<link rel="stylesheet" href="/src/styles/tokens.css">
+<link rel="stylesheet" href="/src/styles/ps.css">
+</head>
+<!-- User Management · Bulk User Upload (PS-127): template download, upload, validation preview, results summary, error report, upload history.
+     Steps: 1 Upload · 2 Check · 3 Results. ?view=history · ?id=BU-0012 opens that upload's results. -->
+<body data-shell="buyer" data-root=".." data-group="users" data-module="user-bulk" data-crumbs="User Management|Users|Bulk Upload">
+<main id="main"><p class="t-body-md ink-3" aria-busy="true">Loading…</p></main>
+<script src="/assets/js/ps.js"></script>
+<script src="/assets/js/item-ui.js"></script>
+<script src="/assets/js/um.js"></script>
+<script>
+{
+  const { db, esc, d, dt, name, chip, status, sec, tbl, sw } = UM;
+  const main = document.getElementById('main'), qs = IMUI.qs;
+  const COLS = [['First Name', 1, 'Ananya'], ['Last Name', 1, 'Rao'], ['Email ID', 1, 'ananya.rao@mindsprint.com'], ['Employee ID', 1, 'MSD-00518'], ['Designation', 1, 'Category Manager'], ['Phone Number', 0, '+91 99001 23456'], ['Department', 1, 'Sourcing'], ['Reporting Manager', 1, 'john.doe@mindsprint.com'], ['User Role / Persona', 1, 'Sourcing Manager'], ['User Group', 0, 'Category Managers'], ['Account Status', 1, 'Inactive']];
+  /* validation preview for the sample file: 48 rows, 41 ready, 5 errors, 2 duplicates (rows shown are the first of each kind) */
+  const PREV = [
+    [2, 'Kavya Reddy', 'kavya.reddy@mindsprint.com', 'MSD-01021', 'Buyer', 'Procurement Team · IN01', 'ok', ''],
+    [3, 'Siddharth Jain', 'siddharth.jain@mindsprint.com', 'MSD-01022', 'Requester', 'Business Requesters', 'ok', ''],
+    [4, 'Nisha Thomas', 'nisha.thomas@mindsprint', 'MSD-01023', 'AP Specialist', 'Finance Approvers', 'err', 'Email ID: not a valid format. Add the domain, for example .com.'],
+    [5, 'Rahul Verma', 'rahul.verma@mindsprint.com', 'MSD-01024', 'Buyer', 'Procurement Team · IN01', 'ok', ''],
+    [6, 'Ananya Rao', 'ananya.rao@mindsprint.com', 'MSD-01025', 'Sourcing Manager', 'Category Managers', 'dup', 'Duplicate: this email already belongs to Ananya Rao (USR-1002). The row is skipped.'],
+    [7, 'Pooja Shetty', 'pooja.shetty@mindsprint.com', 'MSD-01026', 'Category Lead', 'Category Managers', 'err', 'User Role / Persona: "Category Lead" is not a role. Use one of the roles in the template list.'],
+    [8, 'Manoj Kumar', 'manoj.kumar@mindsprint.com', '', 'Requester', 'Business Requesters', 'err', 'Employee ID: required.'],
+    [9, 'Divya Rao', 'divya.rao@mindsprint.com', 'MSD-01028', 'Requester', 'Sourcing Pilot 2025', 'err', 'User Group: "Sourcing Pilot 2025" is inactive and cannot take new members.'],
+    [10, 'Imran Shaikh', 'imran.shaikh@mindsprint.com', 'MSD-01029', 'Buyer', 'Procurement Team · IN01', 'err', 'Reporting Manager: lakshmi.pillai@mindsprint.com is suspended. Use an active user.'],
+    [11, 'Rohan Shah', 'rohan.s@mindsprint.com', 'MSD-00733', 'Buyer', 'Procurement Team · IN01', 'dup', 'Duplicate: Employee ID MSD-00733 already belongs to Rohan Shah (USR-1003). The row is skipped.'],
+    [12, 'Tanvi Desai', 'tanvi.desai@mindsprint.com', 'MSD-01031', 'Approver', 'Approval Committee L2', 'ok', ''],
+  ];
+  const RES = { ok: ['success', 'Ready'], err: ['danger', 'Error'], dup: ['warning', 'Duplicate'] };
+  let view = qs.get('view') === 'history' ? 'history' : 'new', step = qs.get('id') ? 3 : 1, filter = '', fileName = '', correcting = '';
+  const shown = qs.get('id') ? db.uploads.find(x => x.id === qs.get('id')) : null;
+  const stepper = () => `<ol class="ps-stepper" aria-label="Progress">${['Upload File', 'Check Records', 'Results'].map((n, i) => { const k = i + 1, st = k < step ? 'done' : k === step ? 'current' : ''; return `<li class="ps-step${st ? ' ps-step--' + st : ''}"${k === step ? ' aria-current="step"' : ''}><span class="ps-step__mark">${st === 'done' ? '<span class="ms" aria-hidden="true">check</span>' : k}</span><span class="ps-step__text">${n}</span></li>`; }).join('')}</ol>`;
+
+  const step1 = () => (correcting ? `<div class="ps-alert" role="note"><span class="ms" aria-hidden="true">edit_note</span><div><div class="ps-alert__title">Correcting ${esc(correcting)}</div><div class="ps-alert__text">Upload only the corrected rows from the error report. Rows that were already created are not created again.</div></div></div>` : '')
+    + `<div class="ps-grid ps-grid--main-side">`
+    + sec('u1', 'Upload the Filled Template', 'Excel (.xlsx) or CSV. Up to 1,000 users per file. Nothing is created until you check the records in the next step.', `
+      <div class="ps-drop" id="drop"><span class="ms" aria-hidden="true">upload_file</span><div><label for="file" style="cursor:pointer"><strong>Choose a file or drop it here</strong></label> <input type="file" id="file" class="sr-only" accept=".xlsx,.csv"><div class="ps-field__help">.xlsx or .csv · or <button type="button" class="ps-btn ps-btn--text ps-btn--sm" id="sample">use the sample file</button></div></div></div>
+      <div id="prog" hidden style="margin-top:16px"><div class="ps-file"><span class="ms" aria-hidden="true">description</span><div style="flex:1"><strong id="fname"></strong><div class="ps-progress" style="margin-top:6px"><i id="bar" style="width:0%"></i></div><small class="ink-3" id="ptext">Uploading…</small></div></div></div>
+      <div class="ps-alert ps-alert--danger" id="ferr" role="alert" hidden style="margin-top:12px"><span class="ms" aria-hidden="true">error</span><div><div class="ps-alert__title">This file type is not supported</div><div class="ps-alert__text">Upload the template as .xlsx or .csv.</div></div></div>`)
+    + sec('u0', 'Template', 'One row per user. Columns marked * are required.', `<ul class="ps-list" style="margin-bottom:12px">${COLS.map(([c, req, ex]) => `<li><div class="ps-list__main"><span class="ps-list__title">${esc(c)}${req ? ' <span class="ps-field__req" aria-label="required">*</span>' : ''}</span><span class="ps-list__meta">${esc(ex)}</span></div></li>`).join('')}</ul><p class="t-body-sm ink-3">Roles, groups and managers are checked against Procuresprint. The template's second sheet lists valid values.</p>`, '<button type="button" class="ps-btn ps-btn--secondary" id="tpl"><span class="ms" aria-hidden="true">download</span>Download Template</button>')
+    + `</div>`;
+
+  const counts = { total: 48, ok: 41, err: 5, dup: 2 };
+  const tiles = (c, sub) => `<section class="ps-kpis" aria-label="Upload summary">${[['Total Records', c.total, 'info', 'list', sub.total], [sub.okLabel || 'Ready to Create', c.ok, 'success', 'check_circle', sub.ok], ['Errors', c.err, 'danger', 'error', sub.err], ['Duplicates', c.dup, 'warning', 'content_copy', sub.dup]].map(([l, v, t, i, s]) => `<div class="ps-kpi ps-kpi--${t}"><span class="ps-kpi__label"><span class="ps-kpi__icon" aria-hidden="true"><span class="ms">${i}</span></span><span>${l}</span></span><span class="ps-kpi__value">${v}</span><span class="ps-kpi__sub">${s}</span></div>`).join('')}</section>`;
+  const step2 = () => {
+    const rows = PREV.filter(r => !filter || r[6] === filter);
+    return tiles(counts, { total: esc(fileName || 'new-joiners-dec-wk2.xlsx'), ok: 'Will be created in Keycloak', err: 'Fix and upload again', dup: 'Skipped, never created twice' })
+      + `<div class="ps-alert ps-alert--warning" role="status"><span class="ms" aria-hidden="true">warning</span><div><div class="ps-alert__title">7 rows need attention</div><div class="ps-alert__text">You can create the 41 ready users now. Rows with errors are left out and listed in the error report so you can fix them and upload again.</div></div><div class="ps-alert__actions"><button type="button" class="ps-btn ps-btn--secondary ps-btn--sm" data-report><span class="ms" aria-hidden="true">download</span>Error Report</button></div></div>`
+      + sec('p-t', 'Check Records', `Showing ${rows.length} of 48 rows. Fix errors in the file, not here.`, `<div class="ps-toolbar" style="border:0;padding:0 0 12px" role="group" aria-label="Filter rows">${[['', 'All 48'], ['ok', 'Ready 41'], ['err', 'Errors 5'], ['dup', 'Duplicates 2']].map(([k, l]) => `<button type="button" class="ps-fchip" aria-pressed="${filter === k}" data-f="${k}">${l}</button>`).join('')}</div>`
+        + tbl('Validation preview', ['Row', 'Name', 'Email ID', 'Employee ID', 'Role', 'Group', 'Result', 'Message'], rows.map(r => [String(r[0]), esc(r[1]), esc(r[2]), esc(r[3] || '—'), esc(r[4]), esc(r[5]), status(RES, r[6]), r[7] ? `<span class="${r[6] === 'err' ? 'ink-danger' : ''}" style="display:block;white-space:normal;min-width:280px">${esc(r[7])}</span>` : '<span class="ink-3">—</span>']))
+        + (filter === '' || filter === 'ok' ? '<p class="t-body-sm ink-3" style="margin-top:8px">+ 37 more ready rows</p>' : ''))
+      + sec('o-t', 'When Users Are Created', '', `<div class="ps-formgrid">${sw('o-inv', 'Send Invitation Emails', true, 'Users get a Keycloak link to set their password.')}${sw('o-act', 'Activate Accounts Straight Away', false, 'Off keeps new users Inactive until you activate them.')}</div>`);
+  };
+  const step3 = () => {
+    const up = shown || { id: 'BU-' + String(12 + db.uploads.length - 4).padStart(4, '0'), file: fileName || 'new-joiners-dec-wk2.xlsx', by: 'USR-1011', at: `${UM.TODAY}T12:52`, total: 48, ok: 41, failed: 5, dup: 2, status: 'partial' };
+    const c = { total: up.total, ok: up.ok, err: up.failed, dup: up.dup };
+    return `<div class="ps-alert ps-alert--${up.status === 'done' ? 'success' : up.status === 'failed' ? 'danger' : 'warning'}" role="status"><span class="ms" aria-hidden="true">${up.status === 'done' ? 'check_circle' : up.status === 'failed' ? 'error' : 'task_alt'}</span><div><div class="ps-alert__title">${up.status === 'failed' ? 'No users were created' : `${up.ok} users created`}${up.failed + up.dup ? ` · ${up.failed + up.dup} rows not created` : ''}</div><div class="ps-alert__text">${esc(up.id)} · ${esc(up.file)} · ${esc(dt(up.at))} by ${esc(name(up.by))}. ${up.ok ? 'Roles and groups were assigned and the accounts were provisioned in Keycloak.' : 'Every row had an error. Download the report, fix the file and upload again.'}</div></div></div>`
+      + tiles(c, { total: esc(up.file), ok: 'Provisioned in Keycloak', err: 'Not created', dup: 'Skipped', okLabel: 'Created' })
+      + sec('r-t', 'Rows Not Created', 'Download the error report, fix these rows and upload only them again.', tbl('Rows not created', ['Row', 'Name', 'Result', 'Message'], PREV.filter(r => r[6] !== 'ok').map(r => [String(r[0]), esc(r[1]), status(RES, r[6]), `<span style="display:block;white-space:normal;min-width:280px">${esc(r[7])}</span>`])), '<button type="button" class="ps-btn ps-btn--secondary" data-report><span class="ms" aria-hidden="true">download</span>Download Error Report</button>')
+      + `<div class="ps-row" style="gap:8px;flex-wrap:wrap"><a class="ps-btn ps-btn--primary" href="users.html"><span class="ms" aria-hidden="true">group</span>View Users</a><button type="button" class="ps-btn ps-btn--secondary" data-correct="${esc(up.id)}"><span class="ms" aria-hidden="true">upload_file</span>Upload Corrected File</button><button type="button" class="ps-btn ps-btn--text" data-view="history">Upload History</button></div>`;
+  };
+  const history = () => sec('h-t', 'Upload History', 'Every bulk upload with its results. Error reports are kept for 90 days.', tbl('Upload history', ['Upload', 'File', 'Uploaded By', 'When', 'Total', 'Created', 'Errors', 'Duplicates', 'Status', ''], db.uploads.map(x => [`<a href="user-bulk.html?id=${x.id}">${x.id}</a>`, esc(x.file), esc(name(x.by)), esc(dt(x.at)), String(x.total), String(x.ok), String(x.failed), String(x.dup), status(UM.UST, x.status), x.failed + x.dup ? `<button type="button" class="ps-btn ps-btn--text ps-btn--sm" data-report>Error Report</button>` : '']), 'hist'));
+
+  const render = () => {
+    const bar = view === 'new' && step === 2 ? `<div class="ps-actionbar"><div class="ps-actionbar__sum"><div><span>File</span><b>${esc(fileName || 'new-joiners-dec-wk2.xlsx')}</b></div><div><span>Will Create</span><b>41 users</b></div><div><span>Left Out</span><b>7 rows</b></div></div><div class="ps-actionbar__btns"><button type="button" class="ps-btn ps-btn--text" id="back">Upload Another File</button><button type="button" class="ps-btn ps-btn--primary" id="go"><span class="ms" aria-hidden="true">person_add</span>Create 41 Users</button></div></div>` : '';
+    main.innerHTML = UM.pagehead('Bulk User Upload', 'Add many users at once from the standard template. Valid rows are created even when other rows have errors.', ['users.html', 'User Directory'])
+      + `<div class="ps-tabs" role="tablist" aria-label="Bulk upload"><button class="ps-tab" role="tab" aria-selected="${view === 'new'}" data-view="new">New Upload</button><button class="ps-tab" role="tab" aria-selected="${view === 'history'}" data-view="history">Upload History <span class="ps-count">${db.uploads.length}</span></button></div>`
+      + `<div class="ps-stack" style="gap:16px">${view === 'history' ? history() : stepper() + [step1, step2, step3][step - 1]()}</div>${bar}`;
+  };
+  const upload = name_ => {
+    fileName = name_; const p = main.querySelector('#prog'); p.hidden = false; main.querySelector('#fname').textContent = name_; main.querySelector('#ferr').hidden = true;
+    let n = 0; const tick = setInterval(() => { n += 20; main.querySelector('#bar').style.width = n + '%'; main.querySelector('#ptext').textContent = n < 100 ? `Uploading… ${n}%` : 'Checking 48 rows…'; if (n >= 100) { clearInterval(tick); setTimeout(() => { step = 2; render(); }, 600); } }, 160);
+  };
+  main.addEventListener('click', async e => {
+    const t = e.target.closest('button, a'); if (!t) return;
+    if (t.dataset.view) { view = t.dataset.view; if (view === 'new' && step === 3 && !shown) step = 1; render(); return; }
+    if (t.id === 'tpl') { PS.toast('procuresprint-user-template.xlsx downloaded.'); return; }
+    if (t.id === 'sample') { upload('new-joiners-dec-wk2.xlsx'); return; }
+    if (t.dataset.f !== undefined) { filter = t.dataset.f; render(); return; }
+    if (t.hasAttribute('data-report')) { PS.toast('Error report downloaded: one row per problem, with the column and what to change.'); return; }
+    if (t.id === 'back') { step = 1; fileName = ''; render(); return; }
+    if (t.dataset.correct) { correcting = t.dataset.correct; view = 'new'; step = 1; render(); return; }
+    if (t.id === 'go') { const r = await IMUI.confirm({ title: 'Create 41 users?', text: 'They are created in Keycloak with the roles and groups from the file. The 7 rows with errors or duplicates are left out.', confirm: 'Create 41 Users', keep: 'Cancel' }); if (!r.ok) return;
+      t.disabled = true; t.innerHTML = '<span class="ms" aria-hidden="true">hourglass_top</span>Creating…';
+      setTimeout(() => { db.uploads.unshift({ id: 'BU-' + String(12 + db.uploads.length - 4).padStart(4, '0'), file: fileName || 'new-joiners-dec-wk2.xlsx', by: 'USR-1011', at: `${UM.TODAY}T12:52`, total: 48, ok: 41, failed: 5, dup: 2, status: 'partial' }); UM.persist('uploads'); UM.log('Bulk upload', 'User', db.uploads[0].id, 'Accounts', '—', '41 created · 7 left out'); step = 3; render(); }, 900); }
+  });
+  main.addEventListener('change', e => { if (e.target.id === 'file' && e.target.files[0]) { const f = e.target.files[0]; if (!/\.(xlsx|csv)$/i.test(f.name)) { main.querySelector('#ferr').hidden = false; return; } upload(f.name); } });
+  main.addEventListener('dragover', e => { if (e.target.closest('#drop')) e.preventDefault(); });
+  main.addEventListener('drop', e => { if (!e.target.closest('#drop')) return; e.preventDefault(); const f = e.dataTransfer.files[0]; if (!f) return; if (!/\.(xlsx|csv)$/i.test(f.name)) { main.querySelector('#ferr').hidden = false; return; } upload(f.name); });
+  render();
+}
+</script>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

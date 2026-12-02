@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sessions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400,0..1,0&display=swap">
+<link rel="stylesheet" href="/src/styles/tokens.css">
+<link rel="stylesheet" href="/src/styles/ps.css">
+</head>
+<!-- User Management · Active Sessions (PS-212 FR4): view and revoke sessions. Workbench archetype. -->
+<body data-shell="buyer" data-root=".." data-group="users" data-module="user-sessions" data-crumbs="User Management|Sessions">
+<main id="main"><p class="t-body-md ink-3" aria-busy="true">Loading…</p></main>
+<script src="/assets/js/ps.js"></script>
+<script src="/assets/js/item-ui.js"></script>
+<script src="/assets/js/um.js"></script>
+<script>
+{
+  const { db, esc, name, user, dt, ago } = UM;
+  const rows = db.sess.map(s => ({ ...s, who: name(s.user), tags: [s.kind, s.flag ? 'flag' : '', /MFA/.test(s.method) ? 'mfa' : '', s.last >= `${UM.TODAY}T12:00` ? 'now' : ''].filter(Boolean).join(' ') }));
+  window.PAGE = {
+    title: 'User Management',
+    meta: () => 'Everyone signed in right now. End a session to sign that device out straight away.',
+    switch: UM.subnav('sessions'),
+    kpis: [
+      { label: 'Active sessions', value: String(rows.length), sub: `${new Set(rows.map(r => r.user)).size} people`, icon: 'devices', tone: 'info' },
+      { label: 'Active in the last hour', match: 'now', icon: 'bolt', tone: 'success', meta: () => 'Still working' },
+      { label: 'New location', match: 'flag', icon: 'travel_explore', tone: 'warning', meta: () => 'Check these first' },
+      { label: 'Signed in with MFA', match: 'mfa', icon: 'verified_user', tone: 'brand', meta: () => 'Second step used' },
+    ],
+    tableTitle: 'Active Sessions', search: 'Name, device, IP or location…', noExport: false,
+    views: [{ label: 'All', match: '' }, { label: 'Web', match: 'web' }, { label: 'Mobile', match: 'mobile' }, { label: 'Flagged', match: 'flag' }],
+    columns: [
+      { key: 'who', label: 'User', sticky: true, sort: true, render: r => `<a class="cell-id" href="user.html?id=${esc(r.user)}&tab=sess">${esc(r.who)}</a><br><small class="t-body-sm ink-3">${esc(user(r.user).desig)}</small>` },
+      { key: 'device', label: 'Device', render: r => `<span class="ms" aria-hidden="true" style="font-size:16px;vertical-align:-3px">${r.kind === 'mobile' ? 'smartphone' : 'computer'}</span> ${esc(r.device)}` },
+      { key: 'ip', label: 'IP · Location', render: r => `${esc(r.ip)}<br><small class="t-body-sm ink-3">${esc(r.loc)}</small>${r.flag ? ' ' + H.chip('warning', r.flag, 'travel_explore') : ''}` },
+      { key: 'start', label: 'Signed In', sort: true, render: r => esc(dt(r.start)) },
+      { key: 'last', label: 'Last Activity', sort: true, render: r => esc(ago(r.last)) },
+      { opt: true, key: 'method', label: 'Sign-in Method' },
+    ],
+    bulk: ['End Selected Sessions'],
+    rows,
+    rowAction: r => `<button class="ps-btn ps-btn--text ps-btn--sm" type="button" data-revoke="${esc(r.id)}">End Session</button>`,
+    rowMenu: r => [{ label: 'View User', icon: 'person', href: `user.html?id=${r.user}` }, { label: 'All Sessions for This User', icon: 'devices', href: `user.html?id=${r.user}&tab=sess` }, '-', { label: 'Suspend User', icon: 'block', href: `user.html?id=${r.user}&do=suspend`, danger: true }],
+    note: 'Sample data. Session details come from Keycloak. Tokens are never shown.',
+  };
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-revoke]'); if (!b) return;
+    const s = db.sess.find(x => x.id === b.dataset.revoke);
+    const r = await IMUI.confirm({ title: `End ${name(s.user)}'s session?`, text: `${s.device} at ${s.loc} is signed out straight away. They can sign in again unless you suspend the account.`, confirm: 'End Session', danger: true, icon: 'logout', keep: 'Cancel' });
+    if (!r.ok) return;
+    db.sess = db.sess.filter(x => x.id !== s.id); UM.persist('sess'); UM.log('Session revoked', 'Session', s.user, 'Session ' + s.id, 'Active', 'Revoked');
+    b.closest('tr').remove(); PS.toast(`${name(s.user)} was signed out of ${s.device}.`);
+  });
+}
+</script>
+<script src="/assets/js/workbench.js"></script>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

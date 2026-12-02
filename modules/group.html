@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>User group</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..24,400,0..1,0&display=swap">
+<link rel="stylesheet" href="/src/styles/tokens.css">
+<link rel="stylesheet" href="/src/styles/ps.css">
+</head>
+<!-- User Management · Group (PS-130): create and edit, manage members (bulk add/remove), roles, deactivate, membership history. ?id= ?new=1 ?edit=1 ?tab= ?do= -->
+<body data-shell="buyer" data-root=".." data-group="users" data-module="group" data-crumbs="User Management|User Groups|Group">
+<main id="main"><p class="t-body-md ink-3" aria-busy="true">Loading…</p></main>
+<script src="/assets/js/ps.js"></script>
+<script src="/assets/js/item-ui.js"></script>
+<script src="/assets/js/um.js"></script>
+<script>
+{
+  const { db, esc, d, dt, name, user, chip, status, ST, GST, sec, tbl, sel, persist, log } = UM;
+  const main = document.getElementById('main'), qs = IMUI.qs, F = IMUI.field;
+  const isNew = qs.get('new') === '1';
+  const g = isNew ? { id: 'GRP-' + String(db.groups.length + 1).padStart(2, '0'), name: '', desc: '', dept: '', parent: '', roles: [], status: 'active', updated: UM.TODAY } : UM.group(qs.get('id') || 'GRP-01');
+  const TABS = [['details', 'Details'], ['members', 'Members'], ['roles', 'Roles'], ['hist', 'Membership History']];
+  let tab = TABS.some(t => t[0] === qs.get('tab')) ? qs.get('tab') : 'details';
+  let edit = isNew || qs.get('edit') === '1', rolesEdit = false;
+  const mem = () => UM.members(g.id);
+
+  const detailsView = () => sec('d-t', 'Details', '', `<dl class="ps-dl">${[['Group ID', esc(g.id)], ['Group Name', esc(g.name)], ['Description', esc(g.desc || '—')], ['Department', esc(g.dept)], ['Parent Group', g.parent ? `<a href="group.html?id=${g.parent}">${esc(UM.group(g.parent).name)}</a>` : 'None (top level)'], ['Sub-groups', db.groups.filter(x => x.parent === g.id).map(x => `<a href="group.html?id=${x.id}">${esc(x.name)}</a>`).join(', ') || 'None'], ['Members', String(mem().length)], ['Status', status(GST, g.status)], ['Last Changed', esc(d(g.updated))]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`, `<button type="button" class="ps-btn ps-btn--secondary" id="edit"><span class="ms" aria-hidden="true">edit</span>Edit Group</button>`);
+  const detailsForm = () => `<div class="ps-errsum ps-alert ps-alert--danger" id="errs" tabindex="-1" hidden></div>` + sec('d-t', isNew ? 'Group Details' : 'Edit Group', '', `<div class="ps-formgrid">
+      ${F('g-name', 'Group Name', `<input class="ps-input" id="g-name" value="${esc(g.name)}">`, { help: 'Must be unique.' })}
+      ${F('g-dept', 'Department', UM.sel('g-dept', [['', 'Select department'], ...UM.DEPTS, 'Cross-functional', 'All'], g.dept))}
+      ${F('g-parent', 'Parent Group', UM.sel('g-parent', [['', 'None (top level)'], ...db.groups.filter(x => x.id !== g.id && x.status === 'active').map(x => [x.id, x.name])], g.parent), { opt: true, help: 'Sub-groups inherit the parent group’s roles.' })}
+      ${F('g-desc', 'Group Description', `<textarea class="ps-textarea" id="g-desc" style="min-height:72px">${esc(g.desc)}</textarea>`, { opt: true, span: true })}
+    </div>`) + (isNew ? sec('r-t', 'Roles', 'Members get these roles. You can add members after the group is created.', roleChecks()) : '');
+
+  const roleChecks = () => `<div class="um-checks">${db.roles.map(r => `<label class="ps-check"><input type="checkbox" name="role" value="${esc(r.name)}"${g.roles.includes(r.name) ? ' checked' : ''}${r.priv ? ' disabled' : ''}><span>${esc(r.name)}${r.priv ? ' ' + chip('warning', 'Privileged') : ''}<small>${r.priv ? 'Give privileged roles to people directly, not through a group.' : esc(r.desc)}</small></span></label>`).join('')}</div>`;
+  const rolesView = () => sec('r-t', 'Roles', 'Every member gets these roles on top of their own. When roles overlap, a member gets the wider permission.', g.roles.length ? tbl('Group roles', ['Role', 'Type', 'What It Allows'], g.roles.map(r => { const x = db.roles.find(y => y.name === r); return [`<a href="roles.html?role=${encodeURIComponent(r)}">${esc(r)}</a>`, esc(x?.type || ''), esc(x?.desc || '')]; })) : '<p class="t-body-md ink-3">No roles. Members get nothing extra from this group.</p>', `<button type="button" class="ps-btn ps-btn--secondary" id="roles-edit"${g.status !== 'active' ? ' disabled' : ''}><span class="ms" aria-hidden="true">edit</span>Edit Roles</button>`);
+  const rolesForm = () => sec('r-t', 'Edit Roles', 'Changes reach every member straight away and sync to Keycloak.', roleChecks());
+
+  const membersView = () => { const m = mem();
+    return sec('m-t', `Members (${m.length})`, g.status === 'active' ? 'People can be in more than one group.' : 'This group is inactive. It keeps its members but cannot take new ones.',
+      m.length ? `<div class="ps-bulkbar" id="mbulk" role="region" aria-label="Actions for selected members"><span id="mcount">0 selected</span><button type="button" class="ps-btn ps-btn--sm" id="mremove">Remove From Group</button></div>` + tbl('Members', ['', 'Name', 'Designation', 'Department', 'Account Status', 'Other Groups', ''], m.map(u => [`<input type="checkbox" class="msel" value="${u.id}" aria-label="Select ${esc(u.name)}">`, `<a href="user.html?id=${u.id}&tab=access">${esc(u.name)}</a><br><small class="ink-3">${esc(u.email)}</small>`, esc(u.desig), esc(u.dept), status(ST, u.status), String(u.groups.length - 1), `<button type="button" class="ps-btn ps-btn--text ps-btn--sm" data-remove="${u.id}">Remove</button>`]), 'mtable')
+        : `<div class="ps-state"><div class="ps-state__art"><span class="ms" aria-hidden="true">group_add</span></div><div class="ps-state__title">No members yet</div><p class="ps-state__text">Add people to give them this group’s roles.</p></div>`,
+      `<button type="button" class="ps-btn ps-btn--primary" id="add"${g.status !== 'active' ? ' disabled' : ''}><span class="ms" aria-hidden="true">person_add</span>Add Members</button>`); };
+  const histView = () => { const h = db.audit.filter(a => a.target === g.id);
+    return sec('h-t', 'Membership History', 'Who was added or removed, and changes to the group. Read only.', h.length ? tbl('Group history', ['When', 'Changed By', 'Action', 'Field', 'Before', 'After'], h.map(a => [esc(dt(a.at)), esc(a.actor.startsWith('USR') ? name(a.actor) : a.actor), esc(a.action), esc(a.field), esc(a.before), esc(a.after)])) : '<p class="t-body-md ink-3">No changes recorded yet.</p>'); };
+
+  const formMode = () => (tab === 'details' && edit) || (tab === 'roles' && rolesEdit);
+  const BODY = { details: () => edit ? detailsForm() : detailsView(), members: membersView, roles: () => rolesEdit ? rolesForm() : rolesView(), hist: histView };
+  const render = () => {
+    const head = isNew ? UM.pagehead('Create Group', 'Name the group, choose its roles, then add members.', ['user-groups.html', 'User Groups'])
+      : UM.pagehead(`${esc(g.name)} ${status(GST, g.status)}`, `${esc(g.id)} · ${esc(g.dept)} · ${mem().length} members`, ['user-groups.html', 'User Groups'], g.status === 'active' ? '<button type="button" class="ps-btn ps-btn--danger-outline" id="life"><span class="ms" aria-hidden="true">block</span>Deactivate</button>' : '<button type="button" class="ps-btn ps-btn--primary" id="life"><span class="ms" aria-hidden="true">check_circle</span>Activate</button>');
+    const banner = !isNew && g.status !== 'active' ? '<div class="ps-alert" role="status"><span class="ms" aria-hidden="true">info</span><div><div class="ps-alert__title">Inactive group</div><div class="ps-alert__text">It cannot be used for new assignments. Members do not get its roles while it is inactive.</div></div></div>' : '';
+    const tabs = isNew ? '' : `<div class="ps-tabs" role="tablist" aria-label="Group">${TABS.map(([id, l]) => `<button class="ps-tab" role="tab" id="t-${id}" aria-selected="${id === tab}"${id === tab ? '' : ' tabindex="-1"'} data-tab="${id}">${l}</button>`).join('')}</div>`;
+    const bar = formMode() ? `<div class="ps-actionbar"><div class="ps-actionbar__sum"><div><span>Group</span><b>${esc(g.name || 'New group')}</b></div>${isNew ? '' : `<div><span>Affects</span><b>${mem().length} members</b></div>`}</div><div class="ps-actionbar__btns"><button type="button" class="ps-btn ps-btn--text" id="cancel">Cancel</button><button type="button" class="ps-btn ps-btn--primary" id="save"><span class="ms" aria-hidden="true">check</span>${isNew ? 'Create Group' : 'Save Changes'}</button></div></div>` : '';
+    main.innerHTML = `${head}${banner}${tabs}<div class="ps-stack" style="gap:16px">${BODY[tab]()}</div>${bar}`;
+  };
+
+  /* add members drawer: search + checkboxes for bulk assignment */
+  const drawer = () => {
+    const dlg = document.createElement('dialog'); dlg.className = 'ps-drawer'; dlg.setAttribute('aria-labelledby', 'am-t');
+    const cand = db.users.filter(u => !u.groups.includes(g.id));
+    dlg.innerHTML = `<div class="ps-drawer__head"><div style="flex:1"><h2 class="ps-drawer__title" id="am-t">Add Members</h2><p class="t-body-sm ink-3">${esc(g.name)}</p></div><button class="ps-iconbtn" type="button" data-close aria-label="Close"><span class="ms" aria-hidden="true">close</span></button></div>
+      <div class="ps-drawer__body"><div class="ps-inputwrap"><span class="ms" aria-hidden="true">search</span><input class="ps-input" id="am-q" type="search" placeholder="Name, email or department…" aria-label="Search people"></div>
+      <div class="ps-stack" style="gap:4px;margin-top:12px" id="am-list">${cand.map(u => `<label class="ps-check" data-txt="${esc((u.name + u.email + u.dept).toLowerCase())}"><input type="checkbox" value="${u.id}"${u.status === 'suspended' ? ' disabled' : ''}><span>${esc(u.name)} <small class="ink-3">· ${esc(u.desig)} · ${esc(u.dept)}</small>${u.status !== 'active' ? ' ' + status(ST, u.status) : ''}</span></label>`).join('')}</div>
+      <p class="t-body-sm ink-3" style="margin-top:12px">Suspended users cannot be added. To add many people at once, use a group column in <a href="user-bulk.html">bulk upload</a>.</p></div>
+      <div class="ps-drawer__foot"><button class="ps-btn ps-btn--text" type="button" data-close>Cancel</button><button class="ps-btn ps-btn--primary" type="button" id="am-go" disabled>Add Members</button></div>`;
+    document.body.append(dlg); dlg.showModal();
+    const go = dlg.querySelector('#am-go');
+    dlg.addEventListener('input', e => { if (e.target.id === 'am-q') { const v = e.target.value.toLowerCase(); dlg.querySelectorAll('#am-list label').forEach(l => { l.hidden = v && !l.dataset.txt.includes(v); }); } });
+    dlg.addEventListener('change', () => { const n = dlg.querySelectorAll('#am-list input:checked').length; go.disabled = !n; go.textContent = n ? `Add ${n} ${n === 1 ? 'Member' : 'Members'}` : 'Add Members'; });
+    dlg.addEventListener('click', e => { if (e.target.closest('[data-close]')) dlg.close(); if (e.target.closest('#am-go')) { const ids = [...dlg.querySelectorAll('#am-list input:checked')].map(i => i.value); const before = mem().length; ids.forEach(id => user(id).groups.push(g.id)); persist('users'); log('Group membership changed', 'Group', g.id, 'Members', `${before} members`, `${mem().length} members · + ${ids.map(name).join(', ')}`); dlg.close(); render(); PS.toast(`${ids.length} added. They now have ${g.roles.join(', ') || 'no extra roles'} through this group.`); } });
+    dlg.addEventListener('close', () => dlg.remove());
+  };
+  const remove = async ids => { const r = await IMUI.confirm({ title: ids.length === 1 ? `Remove ${name(ids[0])}?` : `Remove ${ids.length} members?`, text: `They lose the roles that come only from this group (${g.roles.join(', ') || 'none'}). Roles given to them directly stay.`, confirm: 'Remove', danger: true, icon: 'group_remove', keep: 'Cancel' }); if (!r.ok) return;
+    const before = mem().length; ids.forEach(id => { const u = user(id); u.groups = u.groups.filter(x => x !== g.id); }); persist('users'); log('Group membership changed', 'Group', g.id, 'Members', `${before} members`, `${mem().length} members · − ${ids.map(name).join(', ')}`); render(); PS.toast('Removed from the group.'); };
+  const toggle = async () => {
+    if (g.status === 'active') { const n = mem().length; const subs = db.groups.filter(x => x.parent === g.id && x.status === 'active');
+      const r = await IMUI.confirm({ title: `Deactivate ${g.name}?`, text: `${n} members lose the roles that come only from this group. The group stays in the list and can be activated again; it cannot be used for new assignments.${subs.length ? ` ${subs.length} active sub-group (${subs.map(x => x.name).join(', ')}) will lose the roles it inherits.` : ''}`, confirm: 'Deactivate', danger: true, icon: 'block', keep: 'Cancel', comment: { label: 'Reason', required: true } }); if (!r.ok) return;
+      g.status = 'inactive'; log('Group deactivated', 'Group', g.id, 'Status', 'Active', 'Inactive', r.comment); }
+    else { const r = await IMUI.confirm({ title: `Activate ${g.name}?`, text: 'Members get the group’s roles again and it can take new members.', confirm: 'Activate', keep: 'Cancel' }); if (!r.ok) return; g.status = 'active'; log('Group activated', 'Group', g.id, 'Status', 'Inactive', 'Active'); }
+    g.updated = UM.TODAY; persist('groups'); render(); PS.toast(`${g.name} is now ${g.status}.`);
+  };
+  const save = () => {
+    const v = id => (document.getElementById(id)?.value || '').trim();
+    if (tab === 'details') { const errs = []; ['g-name', 'g-dept'].forEach(id => IMUI.setErr(id, ''));
+      if (!v('g-name')) { errs.push({ id: 'g-name', msg: 'Enter a group name.' }); IMUI.setErr('g-name', 'Enter a group name.'); } else if (db.groups.some(x => x.id !== g.id && x.name.toLowerCase() === v('g-name').toLowerCase())) { errs.push({ id: 'g-name', msg: 'A group with this name already exists.' }); IMUI.setErr('g-name', 'A group with this name already exists.'); }
+      if (!v('g-dept')) { errs.push({ id: 'g-dept', msg: 'Choose a department.' }); IMUI.setErr('g-dept', 'Choose a department.'); }
+      if (errs.length) { IMUI.errsum(document.getElementById('errs'), errs); return; }
+      const before = g.name; Object.assign(g, { name: v('g-name'), dept: v('g-dept'), parent: v('g-parent'), desc: v('g-desc'), updated: UM.TODAY });
+      if (isNew) { g.roles = [...main.querySelectorAll('[name=role]:checked')].map(i => i.value); db.groups.push(g); persist('groups'); log('Group created', 'Group', g.id, 'Group', '—', g.name); location.href = `group.html?id=${g.id}&tab=members&created=1`; return; }
+      persist('groups'); log('Group updated', 'Group', g.id, 'Details', before, g.name); edit = false; render(); PS.toast('Group saved.'); }
+    else { const roles = [...main.querySelectorAll('[name=role]:checked')].map(i => i.value); log('Group roles changed', 'Group', g.id, 'Roles', g.roles.join(', ') || '—', roles.join(', ') || '—'); g.roles = roles; g.updated = UM.TODAY; persist('groups'); rolesEdit = false; render(); PS.toast(`Roles saved. ${mem().length} members updated in Keycloak.`); }
+  };
+  main.addEventListener('click', async e => {
+    const t = e.target.closest('button, a'); if (!t) return;
+    if (t.dataset.tab) { if (t.dataset.tab === tab) return; if (formMode() && !(await IMUI.confirm({ title: 'Discard changes?', text: 'You have unsaved changes on this tab.', confirm: 'Discard', keep: 'Keep Editing' })).ok) return; tab = t.dataset.tab; edit = rolesEdit = false; render(); return; }
+    if (t.id === 'edit') { edit = true; render(); } else if (t.id === 'roles-edit') { rolesEdit = true; render(); }
+    else if (t.id === 'cancel') { if (isNew) location.href = 'user-groups.html'; else { edit = rolesEdit = false; render(); } }
+    else if (t.id === 'save') save(); else if (t.id === 'life') toggle(); else if (t.id === 'add') drawer();
+    else if (t.dataset.remove) remove([t.dataset.remove]); else if (t.id === 'mremove') { const ids = [...main.querySelectorAll('.msel:checked')].map(i => i.value); if (ids.length) remove(ids); }
+  });
+  main.addEventListener('change', e => { if (e.target.classList.contains('msel')) { const n = main.querySelectorAll('.msel:checked').length; main.querySelector('#mcount').textContent = `${n} selected`; main.querySelector('#mbulk').classList.toggle('is-visible', n > 0); } });
+  render();
+  if (qs.get('created') === '1') PS.toast(`${g.name} created. Add members next.`);
+  if (qs.get('do') === 'deactivate' && g.status === 'active') setTimeout(toggle, 50);
+  if (qs.get('do') === 'activate' && g.status !== 'active') setTimeout(toggle, 50);
+}
+</script>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
